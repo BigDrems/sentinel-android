@@ -8,6 +8,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.compose.CameraXViewfinder
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -41,19 +43,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.makersphere.biomapleyte.ui.components.BantaySays
 import com.makersphere.biomapleyte.ui.components.Bantay
 import com.makersphere.biomapleyte.ui.components.BackHeader
@@ -74,9 +87,8 @@ import com.makersphere.biomapleyte.ui.theme.Muted
 import com.makersphere.biomapleyte.ui.theme.Paper
 import com.makersphere.biomapleyte.ui.theme.ScientificName
 import com.makersphere.biomapleyte.ui.theme.Tint
+import kotlinx.coroutines.delay
 
-private val Foliage1 = Color(0xFF2B3A2F)
-private val Foliage2 = Color(0xFF3A5240)
 private val SoftText = Color(0xFFE2D6C6)
 
 /**
@@ -164,13 +176,33 @@ private fun CameraPermissionNeeded(onAllow: () -> Unit, onOpenSettings: () -> Un
 }
 
 /**
- * The camera itself. There is no live preview yet (that needs CameraX),
- * so the viewfinder is drawn. Tap the GPS chip to try the offline / no-GPS state.
+ * The live camera. CaptureViewModel does the camera work; this only draws its state.
+ * Location is not real yet: tap the GPS chip to try the offline / no-GPS state.
  */
 @Composable
-private fun CameraContent(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSavedOffline: () -> Unit) {
+private fun CameraContent(
+    onClose: () -> Unit,
+    onPhotoTaken: () -> Unit,
+    onSavedOffline: () -> Unit,
+    viewModel: CaptureViewModel = viewModel(),
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     var offline by remember { mutableStateOf(false) }
-    var mode by remember { mutableStateOf("Photo") }
+
+    // Opens the camera now; leaving this screen cancels the effect, which closes it.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) { viewModel.runCamera(lifecycleOwner) }
+
+    // After a photo is saved: show the thumbnail for a moment, then move on.
+    val goToNextPage by rememberUpdatedState(if (offline) onSavedOffline else onPhotoTaken)
+    LaunchedEffect(state.photoSaved) {
+        if (state.photoSaved) {
+            delay(500)
+            viewModel.onPhotoHandled()
+            goToNextPage()
+        }
+    }
+    val busy = state.isSaving || state.photoSaved
 
     Column(Modifier.fillMaxSize().background(CameraBlack)) {
         if (offline) {
@@ -185,10 +217,10 @@ private fun CameraContent(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSaved
         }
 
         // Viewfinder
-        Box(Modifier.weight(1f).fillMaxWidth().background(Foliage1)) {
-            Box(Modifier.offset(x = (-40).dp, y = 140.dp).size(260.dp, 400.dp).background(Foliage2, CircleShape))
-            Box(Modifier.align(Alignment.TopEnd).offset(x = 60.dp, y = 60.dp).size(280.dp, 380.dp).background(Color(0xFF34493A), CircleShape))
-            Box(Modifier.align(Alignment.Center).size(170.dp, 110.dp).background(Color(0xFF6B5642), RoundedCornerShape(60.dp, 70.dp, 40.dp, 40.dp)))
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+            state.surfaceRequest?.let { request ->
+                CameraXViewfinder(surfaceRequest = request, modifier = Modifier.fillMaxSize())
+            }
 
             // Top controls
             Row(
@@ -214,23 +246,27 @@ private fun CameraContent(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSaved
                         color = if (offline) Ink else Color.White,
                     )
                 }
-                DarkCircle(SentinelIcons.Flash, "Flash", {})
+                DarkCircle(
+                    icon = when (state.flashMode) {
+                        FlashMode.Off -> SentinelIcons.FlashOff
+                        FlashMode.On -> SentinelIcons.Flash
+                        FlashMode.Auto -> SentinelIcons.FlashAuto
+                    },
+                    description = when (state.flashMode) {
+                        FlashMode.Off -> "Flash off"
+                        FlashMode.On -> "Flash on"
+                        FlashMode.Auto -> "Flash auto"
+                    },
+                    onClick = viewModel::cycleFlash,
+                    enabled = state.hasFlash && !busy,
+                    actionLabel = "Change flash",
+                )
             }
 
-            if (!offline) {
-                // AI detection box around the animal
-                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.Start) {
-                    Row(
-                        Modifier.background(Paper, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(SentinelIcons.Locate, contentDescription = null, tint = CameraBlack, modifier = Modifier.size(14.dp))
-                        Text("Animal detected · hold steady", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = CameraBlack)
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.size(200.dp, 150.dp).border(2.dp, Paper, RoundedCornerShape(14.dp)))
-                }
+            val error = state.error
+            if (error != null) {
+                CameraErrorCard(error, onRetry = viewModel::retry, modifier = Modifier.align(Alignment.BottomCenter))
+            } else if (!offline) {
                 Text(
                     "Keep a safe distance. Don't bait, chase or use flash on nocturnal animals.",
                     style = MaterialTheme.typography.bodySmall,
@@ -262,49 +298,96 @@ private fun CameraContent(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSaved
         }
 
         // Bottom controls
-        Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                listOf("Video", "Photo", "Sound").forEach { m ->
-                    val selected = m == mode
-                    Text(
-                        m,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (selected) Color.White else Color(0xFFA89A8C),
-                        modifier = Modifier
-                            .clickable(role = Role.Tab) { mode = m }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+        Row(
+            Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 20.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            // Last photo
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF4C5E50)).border(2.dp, Color.White, RoundedCornerShape(12.dp))) {
+                state.thumbnail?.let { photo ->
+                    Image(
+                        bitmap = photo,
+                        contentDescription = "Last photo taken",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().padding(2.dp).clip(RoundedCornerShape(10.dp)),
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF4C5E50)).border(2.dp, Color.White, RoundedCornerShape(12.dp)))
-                // Shutter: gold = the main action
-                Box(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .border(4.dp, Color.White, CircleShape)
-                        .padding(9.dp)
-                        .clip(CircleShape)
-                        .background(Gold)
-                        .clickable(role = Role.Button, onClickLabel = "Take photo") {
-                            if (offline) onSavedOffline() else onPhotoTaken()
-                        },
-                )
-                DarkCircle(SentinelIcons.Flip, "Switch camera", {})
-            }
+            ShutterButton(enabled = state.cameraReady && !busy, busy = busy, onClick = viewModel::takePhoto)
+            DarkCircle(
+                icon = SentinelIcons.Flip,
+                description = "Switch camera",
+                onClick = viewModel::switchCamera,
+                enabled = state.canSwitchCamera && !busy,
+            )
         }
     }
 }
 
+/** Gold = the main action. Shows a spinner while the photo is being saved. */
 @Composable
-private fun DarkCircle(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+private fun ShutterButton(enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(80.dp)
+            .alpha(if (enabled || busy) 1f else 0.4f)
+            .border(4.dp, Color.White, CircleShape)
+            .padding(9.dp)
+            .clip(CircleShape)
+            .background(Gold)
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Take photo", onClick = onClick)
+            .semantics { contentDescription = if (busy) "Saving photo" else "Take photo" },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) CircularProgressIndicator(color = Ink, strokeWidth = 3.dp, modifier = Modifier.size(32.dp))
+    }
+}
+
+@Composable
+private fun CameraErrorCard(error: CaptureError, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val title: String
+    val message: String
+    when (error) {
+        CaptureError.CameraUnavailable -> {
+            title = "Camera didn't open"
+            message = "Close other apps that may be using the camera, then try again."
+        }
+        CaptureError.PhotoNotSaved -> {
+            title = "Photo not saved"
+            message = "Check that your phone has free storage space, then try again."
+        }
+    }
+    Column(
+        modifier = modifier
+            .padding(16.dp)
+            .fillMaxWidth()
+            .background(Color(0xD917110D), RoundedCornerShape(16.dp))
+            .padding(14.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }, // screen readers announce it
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = Paper)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = SoftText)
+        ChunkyButton("Try again", onClick = onRetry, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun DarkCircle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    actionLabel: String = description,
+) {
     Box(
         modifier = Modifier
             .size(44.dp)
+            .alpha(if (enabled) 1f else 0.4f)
             .clip(CircleShape)
             .background(Color(0x73000000))
-            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClickLabel = actionLabel, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))

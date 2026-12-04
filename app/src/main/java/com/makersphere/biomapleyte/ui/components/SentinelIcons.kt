@@ -61,6 +61,8 @@ object SentinelIcons {
     val Comment = lineIcon("comment", "M4 5 H20 V16 H9 L4 20 Z")
     val Chevron = lineIcon("chevron", "M9 5 L16 12 L9 19")
     val Flash = lineIcon("flash", "M13 2 L5 14 H11 L10 22 L18 10 H12 Z")
+    val FlashOff = lineIcon("flash_off", "M13 2 L5 14 H11 L10 22 L18 10 H12 Z", "M3 3 L21 21")
+    val FlashAuto = lineIcon("flash_auto", "M10 2 L3 13 H8 L7 21 L14 10 H9 Z", "M15 22 L18.5 13 L22 22 M16.2 19 H20.8")
     val Download = lineIcon("download", "M12 3 V15 M7 10 L12 15 L17 10 M5 20 H19")
     val Lock = lineIcon("lock", "M7 11 H17 A2 2 0 0 1 19 13 V18 A2 2 0 0 1 17 20 H7 A2 2 0 0 1 5 18 V13 A2 2 0 0 1 7 11 Z", "M8 11 V8 A4 4 0 0 1 16 8 V11")
     val Moon = lineIcon("moon", "M20 14 A8 8 0 1 1 10 4 A6 6 0 0 0 20 14 Z")
