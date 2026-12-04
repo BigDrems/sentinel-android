@@ -1,0 +1,357 @@
+package com.example.sentinel.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.sentinel.ui.components.BantaySays
+import com.example.sentinel.ui.components.Bantay
+import com.example.sentinel.ui.components.BackHeader
+import com.example.sentinel.ui.components.CameraBlack
+import com.example.sentinel.ui.components.ChunkyButton
+import com.example.sentinel.ui.components.ChunkyCard
+import com.example.sentinel.ui.components.ChunkyStyle
+import com.example.sentinel.ui.components.PhotoBlock
+import com.example.sentinel.ui.components.ScrollPage
+import com.example.sentinel.ui.components.SectionLabel
+import com.example.sentinel.ui.components.SentinelIcons
+import com.example.sentinel.ui.theme.Brown
+import com.example.sentinel.ui.theme.CardWhite
+import com.example.sentinel.ui.theme.Gold
+import com.example.sentinel.ui.theme.Ink
+import com.example.sentinel.ui.theme.Line
+import com.example.sentinel.ui.theme.Muted
+import com.example.sentinel.ui.theme.Paper
+import com.example.sentinel.ui.theme.ScientificName
+import com.example.sentinel.ui.theme.Tint
+
+private val Foliage1 = Color(0xFF2B3A2F)
+private val Foliage2 = Color(0xFF3A5240)
+private val SoftText = Color(0xFFE2D6C6)
+
+/**
+ * Camera screen. There is no real camera yet (that needs CameraX + permissions),
+ * so the viewfinder is drawn. Tap the GPS chip to try the offline / no-GPS state.
+ */
+@Composable
+fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSavedOffline: () -> Unit) {
+    var offline by remember { mutableStateOf(false) }
+    var mode by remember { mutableStateOf("Photo") }
+
+    Column(Modifier.fillMaxSize().background(CameraBlack)) {
+        if (offline) {
+            Row(
+                Modifier.fillMaxWidth().background(Color(0xFF3A2E25)).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(SentinelIcons.WifiOff, contentDescription = null, tint = SoftText, modifier = Modifier.size(20.dp))
+                Text("You're offline. Photos save to your field log and upload later.", style = MaterialTheme.typography.bodySmall, color = Paper)
+            }
+        }
+
+        // Viewfinder
+        Box(Modifier.weight(1f).fillMaxWidth().background(Foliage1)) {
+            Box(Modifier.offset(x = (-40).dp, y = 140.dp).size(260.dp, 400.dp).background(Foliage2, CircleShape))
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 60.dp, y = 60.dp).size(280.dp, 380.dp).background(Color(0xFF34493A), CircleShape))
+            Box(Modifier.align(Alignment.Center).size(170.dp, 110.dp).background(Color(0xFF6B5642), RoundedCornerShape(60.dp, 70.dp, 40.dp, 40.dp)))
+
+            // Top controls
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DarkCircle(SentinelIcons.Close, "Close camera", onClose)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(if (offline) Color(0xFFEFE7DC) else Color(0x73000000))
+                        .clickable(onClickLabel = "Toggle offline demo") { offline = !offline }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(SentinelIcons.Pin, contentDescription = null, tint = if (offline) Ink else Paper, modifier = Modifier.size(16.dp))
+                    Text(
+                        if (offline) "Searching for GPS…" else "GPS locked · ±8 m",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (offline) Ink else Color.White,
+                    )
+                }
+                DarkCircle(SentinelIcons.Flash, "Flash", {})
+            }
+
+            if (!offline) {
+                // AI detection box around the animal
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.Start) {
+                    Row(
+                        Modifier.background(Paper, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(SentinelIcons.Locate, contentDescription = null, tint = CameraBlack, modifier = Modifier.size(14.dp))
+                        Text("Animal detected · hold steady", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, color = CameraBlack)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.size(200.dp, 150.dp).border(2.dp, Paper, RoundedCornerShape(14.dp)))
+                }
+                Text(
+                    "Keep a safe distance. Don't bait, chase or use flash on nocturnal animals.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFEFE7DC),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                        .fillMaxWidth()
+                        .background(Color(0x8C000000), RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                )
+            } else {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                        .fillMaxWidth()
+                        .background(Color(0xD917110D), RoundedCornerShape(16.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Bantay(40.dp, bobbing = false)
+                        Text("No location fix yet", style = MaterialTheme.typography.titleSmall, color = Paper)
+                    }
+                    Text("Move to open sky, or drop a pin yourself. You can still take the photo now.", style = MaterialTheme.typography.bodySmall, color = SoftText)
+                }
+            }
+        }
+
+        // Bottom controls
+        Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 12.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                listOf("Video", "Photo", "Sound").forEach { m ->
+                    val selected = m == mode
+                    Text(
+                        m,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) Color.White else Color(0xFFA89A8C),
+                        modifier = Modifier
+                            .clickable(role = Role.Tab) { mode = m }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF4C5E50)).border(2.dp, Color.White, RoundedCornerShape(12.dp)))
+                // Shutter: gold = the main action
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .border(4.dp, Color.White, CircleShape)
+                        .padding(9.dp)
+                        .clip(CircleShape)
+                        .background(Gold)
+                        .clickable(role = Role.Button, onClickLabel = "Take photo") {
+                            if (offline) onSavedOffline() else onPhotoTaken()
+                        },
+                )
+                DarkCircle(SentinelIcons.Flip, "Switch camera", {})
+            }
+        }
+    }
+}
+
+@Composable
+private fun DarkCircle(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Color(0x73000000))
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+// ---------------- AI analysis (normal + low confidence) ----------------
+
+private data class Guess(val name: String, val scientific: String, val percent: Int)
+
+@Composable
+fun AnalysisScreen(
+    lowConfidence: Boolean,
+    onBack: () -> Unit,
+    onSubmit: () -> Unit,
+    onSaveDraft: () -> Unit,
+    onAskCommunity: () -> Unit,
+    onRetake: () -> Unit,
+) {
+    val guesses = if (lowConfidence) {
+        listOf(Guess("Tree frog family", "Rhacophoridae", 34), Guess("Narrow-mouthed frog family", "Microhylidae", 21))
+    } else {
+        listOf(Guess("Philippine Warty Pig", "Sus philippensis", 87), Guess("Domestic pig (feral)", "Sus scrofa", 9))
+    }
+    // index of the chosen answer; the last option is "Not sure / Needs ID"
+    var choice by remember { mutableIntStateOf(if (lowConfidence) guesses.size else 0) }
+    var count by remember { mutableStateOf("2") }
+    var notes by remember { mutableStateOf("") }
+    var hideLocation by remember { mutableStateOf(true) }
+
+    ScrollPage(
+        header = { BackHeader("New sighting", onBack) },
+        bottomBar = {
+            ChunkyButton("Save draft", onClick = onSaveDraft, style = ChunkyStyle.Outline, modifier = Modifier.width(140.dp))
+            if (lowConfidence || choice == guesses.size) {
+                ChunkyButton("Ask the community", onClick = onAskCommunity, modifier = Modifier.weight(1f))
+            } else {
+                ChunkyButton("Submit sighting", onClick = onSubmit, modifier = Modifier.weight(1f))
+            }
+        },
+    ) {
+        PhotoBlock(if (lowConfidence) Color(0xFF5C6B3E) else Color(0xFF6B5642), height = 160.dp)
+
+        if (lowConfidence) {
+            ChunkyCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Bantay(52.dp, tilt = -12f)
+                        Text("Hmm… I can't tell from this photo", style = MaterialTheme.typography.titleSmall)
+                    }
+                    Text("The animal is small and a bit blurry. A closer or second photo usually helps.", style = MaterialTheme.typography.bodySmall, color = Ink)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChunkyButton("Retake", onClick = onRetake, style = ChunkyStyle.Secondary, height = 40.dp, modifier = Modifier.weight(1f))
+                        ChunkyButton("Add photo", onClick = {}, style = ChunkyStyle.Outline, height = 40.dp, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        } else {
+            BantaySays("Nice find! I'm pretty sure that's a Philippine Warty Pig.")
+        }
+
+        SectionLabel(if (lowConfidence) "Best guesses" else "AI suggestion")
+        guesses.forEachIndexed { i, g ->
+            GuessOption(g, selected = choice == i) { choice = i }
+        }
+        ChoiceCard(selected = choice == guesses.size, onClick = { choice = guesses.size }) {
+            Column {
+                Text("Not sure — post as \"Needs ID\"", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text("Experts in the community will help name it", style = MaterialTheme.typography.bodySmall, color = Muted)
+            }
+        }
+
+        if (!lowConfidence) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = count, onValueChange = { count = it.filter(Char::isDigit) },
+                    label = { Text("How many?") }, singleLine = true,
+                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = "Foraging", onValueChange = {}, readOnly = true,
+                    label = { Text("Behavior") }, singleLine = true,
+                    shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
+                )
+            }
+            OutlinedTextField(
+                value = notes, onValueChange = { notes = it },
+                label = { Text("Field notes") }, placeholder = { Text("Habitat, sounds, anything unusual…") },
+                minLines = 2, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+            )
+            ChunkyCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(SentinelIcons.Shield, contentDescription = null, tint = Brown, modifier = Modifier.size(22.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Hide exact location", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("On by default for threatened species", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                    Switch(
+                        checked = hideLocation,
+                        onCheckedChange = { hideLocation = it },
+                        colors = SwitchDefaults.colors(checkedTrackColor = Brown, checkedThumbColor = CardWhite),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuessOption(g: Guess, selected: Boolean, onClick: () -> Unit) {
+    ChoiceCard(selected = selected, onClick = onClick) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(g.name, style = MaterialTheme.typography.titleSmall)
+                Text("${g.percent}%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (g.percent >= 50) Brown else Muted)
+            }
+            Text(g.scientific, style = ScientificName)
+            Box(Modifier.fillMaxWidth().height(6.dp).background(Tint, RoundedCornerShape(3.dp))) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(g.percent / 100f)
+                        .height(6.dp)
+                        .background(if (g.percent >= 50) Brown else Color(0xFFA89A8C), RoundedCornerShape(3.dp)),
+                )
+            }
+        }
+    }
+}
+
+/** A selectable card with a radio button. The selected one gets a brown outline. */
+@Composable
+private fun ChoiceCard(selected: Boolean, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 3.dp)
+            .background(if (selected) Brown else Line, shape)
+            .padding(bottom = 3.dp)
+            .background(CardWhite, shape)
+            .border(2.dp, if (selected) Brown else Line, shape)
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = selected, onClick = onClick, colors = RadioButtonDefaults.colors(selectedColor = Brown))
+        Box(Modifier.weight(1f)) { content() }
+    }
+}
