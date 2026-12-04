@@ -1,4 +1,4 @@
-package com.example.sentinel.navigation
+package com.makersphere.biomapleyte.navigation
 
 import androidx.compose.runtime.mutableStateListOf
 

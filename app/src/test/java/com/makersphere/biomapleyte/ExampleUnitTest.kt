@@ -1,4 +1,4 @@
-package com.example.sentinel
+package com.makersphere.biomapleyte
 
 import org.junit.Test
 

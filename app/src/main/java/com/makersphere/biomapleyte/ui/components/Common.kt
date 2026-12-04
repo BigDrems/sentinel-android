@@ -1,4 +1,4 @@
-package com.example.sentinel.ui.components
+package com.makersphere.biomapleyte.ui.components
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -56,26 +56,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.sentinel.data.SampleData
-import com.example.sentinel.data.Sighting
-import com.example.sentinel.data.SightingState
-import com.example.sentinel.data.Status
-import com.example.sentinel.navigation.Route
-import com.example.sentinel.ui.theme.Brown
-import com.example.sentinel.ui.theme.BrownDark
-import com.example.sentinel.ui.theme.BrownSoft
-import com.example.sentinel.ui.theme.CardWhite
-import com.example.sentinel.ui.theme.DangerBg
-import com.example.sentinel.ui.theme.DangerText
-import com.example.sentinel.ui.theme.Gold
-import com.example.sentinel.ui.theme.GoldDark
-import com.example.sentinel.ui.theme.Ink
-import com.example.sentinel.ui.theme.Line
-import com.example.sentinel.ui.theme.Muted
-import com.example.sentinel.ui.theme.Paper
-import com.example.sentinel.ui.theme.ScientificName
-import com.example.sentinel.ui.theme.Slate
-import com.example.sentinel.ui.theme.Tint
+import com.makersphere.biomapleyte.data.SampleData
+import com.makersphere.biomapleyte.data.Sighting
+import com.makersphere.biomapleyte.data.SightingState
+import com.makersphere.biomapleyte.data.Status
+import com.makersphere.biomapleyte.navigation.Route
+import com.makersphere.biomapleyte.ui.theme.Brown
+import com.makersphere.biomapleyte.ui.theme.BrownDark
+import com.makersphere.biomapleyte.ui.theme.BrownSoft
+import com.makersphere.biomapleyte.ui.theme.CardWhite
+import com.makersphere.biomapleyte.ui.theme.DangerBg
+import com.makersphere.biomapleyte.ui.theme.DangerText
+import com.makersphere.biomapleyte.ui.theme.Gold
+import com.makersphere.biomapleyte.ui.theme.GoldDark
+import com.makersphere.biomapleyte.ui.theme.Ink
+import com.makersphere.biomapleyte.ui.theme.Line
+import com.makersphere.biomapleyte.ui.theme.Muted
+import com.makersphere.biomapleyte.ui.theme.Paper
+import com.makersphere.biomapleyte.ui.theme.ScientificName
+import com.makersphere.biomapleyte.ui.theme.Slate
+import com.makersphere.biomapleyte.ui.theme.Tint
 
 // Extra colors only a few screens use
 val CameraBlack = Color(0xFF17110D)

@@ -1,4 +1,4 @@
-package com.example.sentinel
+package com.makersphere.biomapleyte
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,28 +16,28 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import com.example.sentinel.navigation.Navigator
-import com.example.sentinel.navigation.Route
-import com.example.sentinel.navigation.TabRoutes
-import com.example.sentinel.ui.components.CameraBlack
-import com.example.sentinel.ui.components.SentinelBottomBar
-import com.example.sentinel.ui.components.WelcomeBrown
-import com.example.sentinel.ui.screens.AnalysisScreen
-import com.example.sentinel.ui.screens.CaptureScreen
-import com.example.sentinel.ui.screens.DetailScreen
-import com.example.sentinel.ui.screens.FeedScreen
-import com.example.sentinel.ui.screens.FieldLogScreen
-import com.example.sentinel.ui.screens.GuideScreen
-import com.example.sentinel.ui.screens.LeaderboardScreen
-import com.example.sentinel.ui.screens.LoginScreen
-import com.example.sentinel.ui.screens.MapScreen
-import com.example.sentinel.ui.screens.ProfileScreen
-import com.example.sentinel.ui.screens.SpeciesScreen
-import com.example.sentinel.ui.screens.WelcomeScreen
-import com.example.sentinel.ui.theme.CardWhite
-import com.example.sentinel.ui.theme.Paper
-import com.example.sentinel.ui.theme.SentinelTheme
-import com.example.sentinel.data.SightingState
+import com.makersphere.biomapleyte.navigation.Navigator
+import com.makersphere.biomapleyte.navigation.Route
+import com.makersphere.biomapleyte.navigation.TabRoutes
+import com.makersphere.biomapleyte.ui.components.CameraBlack
+import com.makersphere.biomapleyte.ui.components.SentinelBottomBar
+import com.makersphere.biomapleyte.ui.components.WelcomeBrown
+import com.makersphere.biomapleyte.ui.screens.AnalysisScreen
+import com.makersphere.biomapleyte.ui.screens.CaptureScreen
+import com.makersphere.biomapleyte.ui.screens.DetailScreen
+import com.makersphere.biomapleyte.ui.screens.FeedScreen
+import com.makersphere.biomapleyte.ui.screens.FieldLogScreen
+import com.makersphere.biomapleyte.ui.screens.GuideScreen
+import com.makersphere.biomapleyte.ui.screens.LeaderboardScreen
+import com.makersphere.biomapleyte.ui.screens.LoginScreen
+import com.makersphere.biomapleyte.ui.screens.MapScreen
+import com.makersphere.biomapleyte.ui.screens.ProfileScreen
+import com.makersphere.biomapleyte.ui.screens.SpeciesScreen
+import com.makersphere.biomapleyte.ui.screens.WelcomeScreen
+import com.makersphere.biomapleyte.ui.theme.CardWhite
+import com.makersphere.biomapleyte.ui.theme.Paper
+import com.makersphere.biomapleyte.ui.theme.SentinelTheme
+import com.makersphere.biomapleyte.data.SightingState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {

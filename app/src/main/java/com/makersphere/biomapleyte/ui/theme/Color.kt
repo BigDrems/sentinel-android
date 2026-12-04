@@ -1,4 +1,4 @@
-package com.example.sentinel.ui.theme
+package com.makersphere.biomapleyte.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

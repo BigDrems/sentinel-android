@@ -1,4 +1,4 @@
-package com.example.sentinel.ui.screens
+package com.makersphere.biomapleyte.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,26 +38,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.sentinel.ui.components.BantaySays
-import com.example.sentinel.ui.components.Bantay
-import com.example.sentinel.ui.components.BackHeader
-import com.example.sentinel.ui.components.CameraBlack
-import com.example.sentinel.ui.components.ChunkyButton
-import com.example.sentinel.ui.components.ChunkyCard
-import com.example.sentinel.ui.components.ChunkyStyle
-import com.example.sentinel.ui.components.PhotoBlock
-import com.example.sentinel.ui.components.ScrollPage
-import com.example.sentinel.ui.components.SectionLabel
-import com.example.sentinel.ui.components.SentinelIcons
-import com.example.sentinel.ui.theme.Brown
-import com.example.sentinel.ui.theme.CardWhite
-import com.example.sentinel.ui.theme.Gold
-import com.example.sentinel.ui.theme.Ink
-import com.example.sentinel.ui.theme.Line
-import com.example.sentinel.ui.theme.Muted
-import com.example.sentinel.ui.theme.Paper
-import com.example.sentinel.ui.theme.ScientificName
-import com.example.sentinel.ui.theme.Tint
+import com.makersphere.biomapleyte.ui.components.BantaySays
+import com.makersphere.biomapleyte.ui.components.Bantay
+import com.makersphere.biomapleyte.ui.components.BackHeader
+import com.makersphere.biomapleyte.ui.components.CameraBlack
+import com.makersphere.biomapleyte.ui.components.ChunkyButton
+import com.makersphere.biomapleyte.ui.components.ChunkyCard
+import com.makersphere.biomapleyte.ui.components.ChunkyStyle
+import com.makersphere.biomapleyte.ui.components.PhotoBlock
+import com.makersphere.biomapleyte.ui.components.ScrollPage
+import com.makersphere.biomapleyte.ui.components.SectionLabel
+import com.makersphere.biomapleyte.ui.components.SentinelIcons
+import com.makersphere.biomapleyte.ui.theme.Brown
+import com.makersphere.biomapleyte.ui.theme.CardWhite
+import com.makersphere.biomapleyte.ui.theme.Gold
+import com.makersphere.biomapleyte.ui.theme.Ink
+import com.makersphere.biomapleyte.ui.theme.Line
+import com.makersphere.biomapleyte.ui.theme.Muted
+import com.makersphere.biomapleyte.ui.theme.Paper
+import com.makersphere.biomapleyte.ui.theme.ScientificName
+import com.makersphere.biomapleyte.ui.theme.Tint
 
 private val Foliage1 = Color(0xFF2B3A2F)
 private val Foliage2 = Color(0xFF3A5240)

@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.sentinel"
+    namespace = "com.makersphere.biomapleyte"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.sentinel"
+        applicationId = "com.makersphere.biomapleyte"
         minSdk = 26
         targetSdk = 37
         versionCode = 1

@@ -1,4 +1,4 @@
-package com.example.sentinel.ui.theme
+package com.makersphere.biomapleyte.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -10,7 +10,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.example.sentinel.R
+import com.makersphere.biomapleyte.R
 
 // The four fonts live in app/src/main/res/font/ so they work offline.
 // Inter, Montserrat and Libre Baskerville are "variable" fonts: one file holds

@@ -1,4 +1,4 @@
-package com.example.sentinel.ui.screens
+package com.makersphere.biomapleyte.ui.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -40,17 +40,17 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.sentinel.data.SampleData
-import com.example.sentinel.ui.components.SentinelIcons
-import com.example.sentinel.ui.components.SightingRow
-import com.example.sentinel.ui.theme.Brown
-import com.example.sentinel.ui.theme.BrownDark
-import com.example.sentinel.ui.theme.CardWhite
-import com.example.sentinel.ui.theme.Ink
-import com.example.sentinel.ui.theme.Line
-import com.example.sentinel.ui.theme.Muted
-import com.example.sentinel.ui.theme.Paper
-import com.example.sentinel.ui.theme.Slate
+import com.makersphere.biomapleyte.data.SampleData
+import com.makersphere.biomapleyte.ui.components.SentinelIcons
+import com.makersphere.biomapleyte.ui.components.SightingRow
+import com.makersphere.biomapleyte.ui.theme.Brown
+import com.makersphere.biomapleyte.ui.theme.BrownDark
+import com.makersphere.biomapleyte.ui.theme.CardWhite
+import com.makersphere.biomapleyte.ui.theme.Ink
+import com.makersphere.biomapleyte.ui.theme.Line
+import com.makersphere.biomapleyte.ui.theme.Muted
+import com.makersphere.biomapleyte.ui.theme.Paper
+import com.makersphere.biomapleyte.ui.theme.Slate
 
 private val MapLand = Color(0xFFE4E3D2)
 private val MapWater = Color(0xFFA9C2D3)

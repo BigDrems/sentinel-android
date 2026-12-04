@@ -1,4 +1,4 @@
-package com.example.sentinel.ui.screens
+package com.makersphere.biomapleyte.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,26 +35,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.example.sentinel.data.SampleData
-import com.example.sentinel.data.Sighting
-import com.example.sentinel.data.SightingState
-import com.example.sentinel.ui.components.Bantay
-import com.example.sentinel.ui.components.BackHeader
-import com.example.sentinel.ui.components.ChunkyButton
-import com.example.sentinel.ui.components.ChunkyCard
-import com.example.sentinel.ui.components.ChunkyStyle
-import com.example.sentinel.ui.components.CircleIconButton
-import com.example.sentinel.ui.components.SentinelIcons
-import com.example.sentinel.ui.components.SightingRow
-import com.example.sentinel.ui.components.WelcomeBrown
-import com.example.sentinel.ui.theme.Brown
-import com.example.sentinel.ui.theme.CardWhite
-import com.example.sentinel.ui.theme.Ink
-import com.example.sentinel.ui.theme.Line
-import com.example.sentinel.ui.theme.LineStrong
-import com.example.sentinel.ui.theme.Muted
-import com.example.sentinel.ui.theme.Paper
-import com.example.sentinel.ui.theme.Tint
+import com.makersphere.biomapleyte.data.SampleData
+import com.makersphere.biomapleyte.data.Sighting
+import com.makersphere.biomapleyte.data.SightingState
+import com.makersphere.biomapleyte.ui.components.Bantay
+import com.makersphere.biomapleyte.ui.components.BackHeader
+import com.makersphere.biomapleyte.ui.components.ChunkyButton
+import com.makersphere.biomapleyte.ui.components.ChunkyCard
+import com.makersphere.biomapleyte.ui.components.ChunkyStyle
+import com.makersphere.biomapleyte.ui.components.CircleIconButton
+import com.makersphere.biomapleyte.ui.components.SentinelIcons
+import com.makersphere.biomapleyte.ui.components.SightingRow
+import com.makersphere.biomapleyte.ui.components.WelcomeBrown
+import com.makersphere.biomapleyte.ui.theme.Brown
+import com.makersphere.biomapleyte.ui.theme.CardWhite
+import com.makersphere.biomapleyte.ui.theme.Ink
+import com.makersphere.biomapleyte.ui.theme.Line
+import com.makersphere.biomapleyte.ui.theme.LineStrong
+import com.makersphere.biomapleyte.ui.theme.Muted
+import com.makersphere.biomapleyte.ui.theme.Paper
+import com.makersphere.biomapleyte.ui.theme.Tint
 
 @Composable
 fun ProfileScreen(onFieldLog: () -> Unit, onLeaderboard: () -> Unit, onLogOut: () -> Unit) {

@@ -1,4 +1,4 @@
-package com.example.sentinel.ui.components
+package com.makersphere.biomapleyte.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -31,14 +31,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.sentinel.ui.theme.Brown
-import com.example.sentinel.ui.theme.BrownDark
-import com.example.sentinel.ui.theme.CardWhite
-import com.example.sentinel.ui.theme.Gold
-import com.example.sentinel.ui.theme.GoldDark
-import com.example.sentinel.ui.theme.Ink
-import com.example.sentinel.ui.theme.Line
-import com.example.sentinel.ui.theme.SentinelTheme
+import com.makersphere.biomapleyte.ui.theme.Brown
+import com.makersphere.biomapleyte.ui.theme.BrownDark
+import com.makersphere.biomapleyte.ui.theme.CardWhite
+import com.makersphere.biomapleyte.ui.theme.Gold
+import com.makersphere.biomapleyte.ui.theme.GoldDark
+import com.makersphere.biomapleyte.ui.theme.Ink
+import com.makersphere.biomapleyte.ui.theme.Line
+import com.makersphere.biomapleyte.ui.theme.SentinelTheme
 
 enum class ChunkyStyle { Primary, Secondary, Outline }
 

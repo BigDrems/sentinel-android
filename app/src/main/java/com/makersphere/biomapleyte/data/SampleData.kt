@@ -1,4 +1,4 @@
-package com.example.sentinel.data
+package com.makersphere.biomapleyte.data
 
 import androidx.compose.ui.graphics.Color
 
