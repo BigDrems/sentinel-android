@@ -99,10 +99,6 @@ fun SentinelApp() {
                 Route.Capture -> CaptureScreen(
                     onClose = { nav.back() },
                     onPhotoTaken = { nav.go(Route.Analysis(lowConfidence = false)) },
-                    onSavedOffline = {
-                        nav.back()
-                        nav.go(Route.FieldLog)
-                    },
                 )
                 is Route.Analysis -> AnalysisScreen(
                     lowConfidence = current.lowConfidence,

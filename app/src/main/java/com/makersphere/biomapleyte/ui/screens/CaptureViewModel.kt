@@ -19,6 +19,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
+import com.makersphere.biomapleyte.location.LocationFix
+import com.makersphere.biomapleyte.location.LocationReader
+import com.makersphere.biomapleyte.location.hasAnyLocation
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -47,6 +50,17 @@ enum class FlashMode(val cameraXValue: Int) {
 
 enum class CaptureError { CameraUnavailable, PhotoNotSaved }
 
+/** What we know about the phone's location right now. */
+sealed interface LocationStatus {
+    data object Searching : LocationStatus
+    data class Found(val fix: LocationFix) : LocationStatus
+    data object NotFound : LocationStatus // failed, timed out, or location is turned off
+    data object NoPermission : LocationStatus
+}
+
+/** A saved photo and where it was taken. `location` is null if there was no fix. */
+data class CapturedPhoto(val file: File, val location: LocationFix?)
+
 /** Everything the camera screen needs to draw itself. */
 data class CaptureUiState(
     val surfaceRequest: SurfaceRequest? = null, // where the live preview gets drawn
@@ -56,11 +70,13 @@ data class CaptureUiState(
     val flashMode: FlashMode = FlashMode.Off,
     val isSaving: Boolean = false,
     val thumbnail: ImageBitmap? = null,
+    val capturedPhoto: CapturedPhoto? = null, // the newest photo, with its location
     val photoSaved: Boolean = false, // true = the screen should move on, then call onPhotoHandled()
     val error: CaptureError? = null,
+    val location: LocationStatus = LocationStatus.Searching,
 )
 
-/** Owns the camera: opening it, switching lens, flash, and saving photos. */
+/** Owns the camera (opening it, switching lens, flash, saving photos) and the location for each photo. */
 class CaptureViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(CaptureUiState())
@@ -73,6 +89,39 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     // The use case that takes photos. Null while no camera is open.
     private var imageCapture: ImageCapture? = null
+
+    private val locationReader = LocationReader(application)
+
+    // Raising this number searches for the location again.
+    private val locationAttempt = MutableStateFlow(0)
+
+    /**
+     * Finds the location once, then again only if the user taps "Try again".
+     * The screen cancels this when it closes, which also stops a search in progress.
+     */
+    suspend fun runLocation() {
+        if (!hasAnyLocation(getApplication<Application>())) {
+            setLocation(LocationStatus.NoPermission)
+            return
+        }
+        try {
+            locationAttempt.collectLatest {
+                setLocation(LocationStatus.Searching)
+                val fix = locationReader.readOnce()
+                setLocation(if (fix != null) LocationStatus.Found(fix) else LocationStatus.NotFound)
+            }
+        } finally {
+            setLocation(LocationStatus.Searching) // forget the old fix: the user may move before coming back
+        }
+    }
+
+    fun retryLocation() {
+        locationAttempt.update { it + 1 }
+    }
+
+    private fun setLocation(status: LocationStatus) {
+        _uiState.update { it.copy(location = status) }
+    }
 
     /**
      * Keeps the camera open for as long as this function runs. The screen cancels it
@@ -146,6 +195,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     fun takePhoto() {
         val capture = imageCapture ?: return
         if (_uiState.value.isSaving) return // ignore double taps
+        // Remember the location at the moment of the tap. No fix = null, and the photo is still taken.
+        val location = (_uiState.value.location as? LocationStatus.Found)?.fix
         _uiState.update { it.copy(isSaving = true, error = null) }
 
         viewModelScope.launch {
@@ -154,20 +205,27 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 ImageCapture.OutputFileOptions.Builder(file).build(),
                 ContextCompat.getMainExecutor(getApplication<Application>()), // run the callback on the main thread
                 object : ImageCapture.OnImageSavedCallback {
-                    override fun onImageSaved(output: ImageCapture.OutputFileResults) = onSaved(file, capture)
+                    override fun onImageSaved(output: ImageCapture.OutputFileResults) =
+                        onSaved(CapturedPhoto(file, location), capture)
+
                     override fun onError(exception: ImageCaptureException) = onSaveFailed(file, exception)
                 },
             )
         }
     }
 
-    private fun onSaved(file: File, capture: ImageCapture) {
+    private fun onSaved(photo: CapturedPhoto, capture: ImageCapture) {
         viewModelScope.launch {
-            val thumbnail = withContext(Dispatchers.IO) { loadThumbnail(file) }
+            val thumbnail = withContext(Dispatchers.IO) { loadThumbnail(photo.file) }
             // If the user already left the camera, keep the photo but don't change pages.
             val stillOpen = imageCapture === capture
             _uiState.update {
-                it.copy(isSaving = false, thumbnail = thumbnail ?: it.thumbnail, photoSaved = stillOpen)
+                it.copy(
+                    isSaving = false,
+                    thumbnail = thumbnail ?: it.thumbnail,
+                    capturedPhoto = photo,
+                    photoSaved = stillOpen,
+                )
             }
         }
     }

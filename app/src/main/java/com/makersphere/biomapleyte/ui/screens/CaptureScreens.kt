@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,7 +67,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.makersphere.biomapleyte.location.hasAnyLocation
 import com.makersphere.biomapleyte.ui.components.BantaySays
 import com.makersphere.biomapleyte.ui.components.Bantay
 import com.makersphere.biomapleyte.ui.components.BackHeader
@@ -87,16 +90,23 @@ import com.makersphere.biomapleyte.ui.theme.Muted
 import com.makersphere.biomapleyte.ui.theme.Paper
 import com.makersphere.biomapleyte.ui.theme.ScientificName
 import com.makersphere.biomapleyte.ui.theme.Tint
+import kotlin.math.ceil
 import kotlinx.coroutines.delay
 
 private val SoftText = Color(0xFFE2D6C6)
+
+// Android needs both in one request, so the user can choose "Precise" or "Approximate".
+private val LocationPermissions = arrayOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
+)
 
 /**
  * Entry point for capturing a sighting. Asks for the camera permission when it opens,
  * then shows the camera (allowed) or an explanation (not allowed).
  */
 @Composable
-fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSavedOffline: () -> Unit) {
+fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: () -> Unit) {
     val context = LocalContext.current
     var hasPermission by remember { mutableStateOf(hasCameraPermission(context)) }
 
@@ -116,7 +126,7 @@ fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSavedOffline:
     }
 
     if (hasPermission) {
-        CameraContent(onClose = onClose, onPhotoTaken = onPhotoTaken, onSavedOffline = onSavedOffline)
+        CameraContent(onClose = onClose, onPhotoTaken = onPhotoTaken)
     } else {
         CameraPermissionNeeded(
             onAllow = { permissionLauncher.launch(Manifest.permission.CAMERA) },
@@ -176,25 +186,40 @@ private fun CameraPermissionNeeded(onAllow: () -> Unit, onOpenSettings: () -> Un
 }
 
 /**
- * The live camera. CaptureViewModel does the camera work; this only draws its state.
- * Location is not real yet: tap the GPS chip to try the offline / no-GPS state.
+ * The live camera. CaptureViewModel does the camera and location work; this only draws its
+ * state and asks for the location permission (photos still work if the answer is no).
  */
 @Composable
 private fun CameraContent(
     onClose: () -> Unit,
     onPhotoTaken: () -> Unit,
-    onSavedOffline: () -> Unit,
     viewModel: CaptureViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var offline by remember { mutableStateOf(false) }
 
     // Opens the camera now; leaving this screen cancels the effect, which closes it.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) { viewModel.runCamera(lifecycleOwner) }
 
+    // Location permission: ask once when the camera opens. Precise or approximate are both fine.
+    val context = LocalContext.current
+    var locationAllowed by remember { mutableStateOf(hasAnyLocation(context)) }
+    val locationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { answers -> locationAllowed = answers.values.any { granted -> granted } }
+    LaunchedEffect(Unit) {
+        if (!locationAllowed) locationLauncher.launch(LocationPermissions)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { locationAllowed = hasAnyLocation(context) }
+
+    // Finds the location while this screen is visible. Stops when it closes or the app is
+    // hidden, and starts fresh when the user returns or changes the permission.
+    LaunchedEffect(lifecycleOwner, locationAllowed) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.runLocation() }
+    }
+
     // After a photo is saved: show the thumbnail for a moment, then move on.
-    val goToNextPage by rememberUpdatedState(if (offline) onSavedOffline else onPhotoTaken)
+    val goToNextPage by rememberUpdatedState(onPhotoTaken)
     LaunchedEffect(state.photoSaved) {
         if (state.photoSaved) {
             delay(500)
@@ -205,17 +230,6 @@ private fun CameraContent(
     val busy = state.isSaving || state.photoSaved
 
     Column(Modifier.fillMaxSize().background(CameraBlack)) {
-        if (offline) {
-            Row(
-                Modifier.fillMaxWidth().background(Color(0xFF3A2E25)).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Icon(SentinelIcons.WifiOff, contentDescription = null, tint = SoftText, modifier = Modifier.size(20.dp))
-                Text("You're offline. Photos save to your field log and upload later.", style = MaterialTheme.typography.bodySmall, color = Paper)
-            }
-        }
-
         // Viewfinder
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             state.surfaceRequest?.let { request ->
@@ -229,23 +243,7 @@ private fun CameraContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DarkCircle(SentinelIcons.Close, "Close camera", onClose)
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(17.dp))
-                        .background(if (offline) Color(0xFFEFE7DC) else Color(0x73000000))
-                        .clickable(onClickLabel = "Toggle offline demo") { offline = !offline }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(SentinelIcons.Pin, contentDescription = null, tint = if (offline) Ink else Paper, modifier = Modifier.size(16.dp))
-                    Text(
-                        if (offline) "Searching for GPS…" else "GPS locked · ±8 m",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (offline) Ink else Color.White,
-                    )
-                }
+                LocationChip(state.location)
                 DarkCircle(
                     icon = when (state.flashMode) {
                         FlashMode.Off -> SentinelIcons.FlashOff
@@ -266,33 +264,36 @@ private fun CameraContent(
             val error = state.error
             if (error != null) {
                 CameraErrorCard(error, onRetry = viewModel::retry, modifier = Modifier.align(Alignment.BottomCenter))
-            } else if (!offline) {
-                Text(
-                    "Keep a safe distance. Don't bait, chase or use flash on nocturnal animals.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFEFE7DC),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                        .fillMaxWidth()
-                        .background(Color(0x8C000000), RoundedCornerShape(14.dp))
-                        .padding(12.dp),
-                )
             } else {
                 Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(16.dp)
-                        .fillMaxWidth()
-                        .background(Color(0xD917110D), RoundedCornerShape(16.dp))
-                        .padding(14.dp),
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Bantay(40.dp, bobbing = false)
-                        Text("No location fix yet", style = MaterialTheme.typography.titleSmall, color = Paper)
+                    when (state.location) {
+                        LocationStatus.NoPermission -> LocationHelpBox(
+                            title = "No location",
+                            message = "BioMap Leyte uses your location to record where you saw the animal. You can still take photos without it. If \"Allow\" does nothing, open Settings, tap Permissions, and turn on Location.",
+                        ) {
+                            ChunkyButton("Allow", onClick = { locationLauncher.launch(LocationPermissions) }, style = ChunkyStyle.Secondary, height = 44.dp, modifier = Modifier.weight(1f))
+                            ChunkyButton("Open Settings", onClick = { openAppSettings(context) }, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.weight(1.5f))
+                        }
+                        LocationStatus.NotFound -> LocationHelpBox(
+                            title = "No location fix yet",
+                            message = "Check that Location is on, move to open sky, then try again. You can still take the photo now.",
+                        ) {
+                            ChunkyButton("Try again", onClick = viewModel::retryLocation, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.weight(1f))
+                        }
+                        LocationStatus.Searching, is LocationStatus.Found -> Unit
                     }
-                    Text("Move to open sky, or drop a pin yourself. You can still take the photo now.", style = MaterialTheme.typography.bodySmall, color = SoftText)
+                    Text(
+                        "Keep a safe distance. Don't bait, chase or use flash on nocturnal animals.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFEFE7DC),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0x8C000000), RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                    )
                 }
             }
         }
@@ -322,6 +323,55 @@ private fun CameraContent(
                 enabled = state.canSwitchCamera && !busy,
             )
         }
+    }
+}
+
+/** Shows the real location status. Dark = we have a fix, light = we don't. */
+@Composable
+private fun LocationChip(status: LocationStatus) {
+    val text = when (status) {
+        LocationStatus.Searching -> "Searching for GPS…"
+        is LocationStatus.Found -> {
+            val meters = status.fix.accuracyMeters
+            if (meters != null) "GPS locked · ±${ceil(meters).toInt()} m" else "GPS locked"
+        }
+        LocationStatus.NotFound, LocationStatus.NoPermission -> "No location"
+    }
+    val found = status is LocationStatus.Found
+    Row(
+        modifier = Modifier
+            .background(if (found) Color(0x73000000) else Color(0xFFEFE7DC), RoundedCornerShape(17.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(SentinelIcons.Pin, contentDescription = null, tint = if (found) Paper else Ink, modifier = Modifier.size(16.dp))
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = if (found) Color.White else Ink,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, // screen readers announce changes
+        )
+    }
+}
+
+/** Explains why there is no location and what to do about it. */
+@Composable
+private fun LocationHelpBox(title: String, message: String, buttons: @Composable RowScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color(0xD917110D), RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Bantay(40.dp, bobbing = false)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Paper)
+        }
+        Text(message, style = MaterialTheme.typography.bodySmall, color = SoftText)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), content = buttons)
     }
 }
 
