@@ -1,5 +1,13 @@
 package com.makersphere.biomapleyte.ui.screens
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,8 +23,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,9 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.makersphere.biomapleyte.ui.components.BantaySays
 import com.makersphere.biomapleyte.ui.components.Bantay
 import com.makersphere.biomapleyte.ui.components.BackHeader
@@ -64,11 +80,95 @@ private val Foliage2 = Color(0xFF3A5240)
 private val SoftText = Color(0xFFE2D6C6)
 
 /**
- * Camera screen. There is no real camera yet (that needs CameraX + permissions),
- * so the viewfinder is drawn. Tap the GPS chip to try the offline / no-GPS state.
+ * Entry point for capturing a sighting. Asks for the camera permission when it opens,
+ * then shows the camera (allowed) or an explanation (not allowed).
  */
 @Composable
 fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSavedOffline: () -> Unit) {
+    val context = LocalContext.current
+    var hasPermission by remember { mutableStateOf(hasCameraPermission(context)) }
+
+    // Shows Android's permission popup; the block runs with the user's answer.
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> hasPermission = granted }
+
+    // Ask once, when this screen opens.
+    LaunchedEffect(Unit) {
+        if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+
+    // Check again when the user comes back, e.g. from the Settings app.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        hasPermission = hasCameraPermission(context)
+    }
+
+    if (hasPermission) {
+        CameraContent(onClose = onClose, onPhotoTaken = onPhotoTaken, onSavedOffline = onSavedOffline)
+    } else {
+        CameraPermissionNeeded(
+            onAllow = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+            onOpenSettings = { openAppSettings(context) },
+            onClose = onClose,
+        )
+    }
+}
+
+private fun hasCameraPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+/** Opens this app's page in Android Settings (package:com.makersphere.biomapleyte). */
+private fun openAppSettings(context: Context) {
+    val appUri = Uri.fromParts("package", context.packageName, null)
+    context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri))
+}
+
+/** Shown instead of the viewfinder while the camera permission is missing. */
+@Composable
+private fun CameraPermissionNeeded(onAllow: () -> Unit, onOpenSettings: () -> Unit, onClose: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(CameraBlack).padding(16.dp)) {
+        DarkCircle(SentinelIcons.Close, "Close camera", onClose)
+
+        // Scrolls so nothing is cut off on small screens or with large text
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        ) {
+            Bantay(120.dp)
+            Text(
+                "Camera access needed",
+                style = MaterialTheme.typography.headlineMedium,
+                color = Paper,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                "BioMap Leyte needs the camera to photograph wildlife. Without it, nothing can be captured.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = SoftText,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                "If \"Allow camera\" does nothing, open Settings, tap Permissions, and turn on Camera.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = SoftText,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+        ChunkyButton("Allow camera", onClick = onAllow, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(12.dp))
+        ChunkyButton("Open Settings", onClick = onOpenSettings, style = ChunkyStyle.Outline, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/**
+ * The camera itself. There is no live preview yet (that needs CameraX),
+ * so the viewfinder is drawn. Tap the GPS chip to try the offline / no-GPS state.
+ */
+@Composable
+private fun CameraContent(onClose: () -> Unit, onPhotoTaken: () -> Unit, onSavedOffline: () -> Unit) {
     var offline by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf("Photo") }
 
