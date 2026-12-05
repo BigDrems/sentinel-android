@@ -19,11 +19,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
+import com.makersphere.biomapleyte.SentinelApplication
 import com.makersphere.biomapleyte.location.LocationFix
 import com.makersphere.biomapleyte.location.LocationReader
 import com.makersphere.biomapleyte.location.hasAnyLocation
 import java.io.File
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -58,8 +60,8 @@ sealed interface LocationStatus {
     data object NoPermission : LocationStatus
 }
 
-/** A saved photo and where it was taken. `location` is null if there was no fix. */
-data class CapturedPhoto(val file: File, val location: LocationFix?)
+/** A saved photo, and when and where it was taken. `location` is null if there was no fix. */
+data class CapturedPhoto(val file: File, val takenAt: Instant, val location: LocationFix?)
 
 /** Everything the camera screen needs to draw itself. */
 data class CaptureUiState(
@@ -90,6 +92,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     // The use case that takes photos. Null while no camera is open.
     private var imageCapture: ImageCapture? = null
 
+    private val draftRepository = (application as SentinelApplication).draftRepository
     private val locationReader = LocationReader(application)
 
     // Raising this number searches for the location again.
@@ -195,7 +198,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     fun takePhoto() {
         val capture = imageCapture ?: return
         if (_uiState.value.isSaving) return // ignore double taps
-        // Remember the location at the moment of the tap. No fix = null, and the photo is still taken.
+        // Remember the time and location of the tap. No fix = null, and the photo is still taken.
+        val takenAt = Instant.now()
         val location = (_uiState.value.location as? LocationStatus.Found)?.fix
         _uiState.update { it.copy(isSaving = true, error = null) }
 
@@ -206,7 +210,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 ContextCompat.getMainExecutor(getApplication<Application>()), // run the callback on the main thread
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(output: ImageCapture.OutputFileResults) =
-                        onSaved(CapturedPhoto(file, location), capture)
+                        onSaved(CapturedPhoto(file, takenAt, location), capture)
 
                     override fun onError(exception: ImageCaptureException) = onSaveFailed(file, exception)
                 },
@@ -216,6 +220,14 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     private fun onSaved(photo: CapturedPhoto, capture: ImageCapture) {
         viewModelScope.launch {
+            try {
+                draftRepository.createFromPhoto(photo.file, photo.takenAt, photo.location)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onSaveFailed(photo.file, e) // for example, the phone's storage is full
+                return@launch
+            }
             val thumbnail = withContext(Dispatchers.IO) { loadThumbnail(photo.file) }
             // If the user already left the camera, keep the photo but don't change pages.
             val stillOpen = imageCapture === capture
@@ -230,7 +242,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    private fun onSaveFailed(file: File, exception: ImageCaptureException) {
+    private fun onSaveFailed(file: File, exception: Exception) {
         Log.e(TAG, "Could not save the photo", exception)
         _uiState.update { it.copy(isSaving = false, error = CaptureError.PhotoNotSaved) }
         viewModelScope.launch(Dispatchers.IO) { file.delete() } // never leave half a photo behind
