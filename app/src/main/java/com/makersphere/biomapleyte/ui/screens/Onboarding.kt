@@ -66,13 +66,13 @@ fun WelcomeScreen(onGetStarted: () -> Unit, onHaveAccount: () -> Unit) {
         Text("Sentinel", style = MaterialTheme.typography.headlineLarge.copy(fontSize = MaterialTheme.typography.headlineLarge.fontSize * 1.3f), color = Paper)
         Spacer(Modifier.height(10.dp))
         Text(
-            "Spot wildlife, snap a photo, and let AI help you name it. Every sighting goes on a shared map that helps protect Philippine species.",
+            "Spot wildlife, snap a photo, and add your field notes. Reviewers check each sighting before it joins the public map that helps protect Philippine species.",
             style = MaterialTheme.typography.bodyLarge,
             color = Color(0xFFE2D6C6),
         )
         Spacer(Modifier.height(20.dp))
         Feature(SentinelIcons.Camera, "Record sightings, even offline")
-        Feature(SentinelIcons.Sparkle, "AI suggests the species in seconds")
+        Feature(SentinelIcons.Sparkle, "AI-assisted species suggestion, confirmed by Reviewers")
         Feature(SentinelIcons.Shield, "Locations of rare animals stay protected")
         Spacer(Modifier.height(22.dp))
         ChunkyButton("Get started", onClick = onGetStarted, modifier = Modifier.fillMaxWidth())

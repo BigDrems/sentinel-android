@@ -73,7 +73,9 @@ data class CaptureUiState(
     val isSaving: Boolean = false,
     val thumbnail: ImageBitmap? = null,
     val capturedPhoto: CapturedPhoto? = null, // the newest photo, with its location
-    val photoSaved: Boolean = false, // true = the screen should move on, then call onPhotoHandled()
+    // Set when a photo's Draft was just saved: the screen opens the editor for this uuid,
+    // then calls onPhotoHandled().
+    val savedDraftUuid: String? = null,
     val error: CaptureError? = null,
     val location: LocationStatus = LocationStatus.Searching,
 )
@@ -172,7 +174,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             closeCamera()
             imageCapture = null
             _uiState.update {
-                it.copy(surfaceRequest = null, cameraReady = false, hasFlash = false, photoSaved = false)
+                it.copy(surfaceRequest = null, cameraReady = false, hasFlash = false, savedDraftUuid = null)
             }
         }
     }
@@ -220,7 +222,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     private fun onSaved(photo: CapturedPhoto, capture: ImageCapture) {
         viewModelScope.launch {
-            try {
+            val draftUuid = try {
                 draftRepository.createFromPhoto(photo.file, photo.takenAt, photo.location)
             } catch (e: CancellationException) {
                 throw e
@@ -231,14 +233,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
             val thumbnail = withContext(Dispatchers.IO) { loadThumbnail(photo.file) }
             // If the user already left the camera, keep the photo but don't change pages.
             val stillOpen = imageCapture === capture
-            _uiState.update {
-                it.copy(
-                    isSaving = false,
-                    thumbnail = thumbnail ?: it.thumbnail,
-                    capturedPhoto = photo,
-                    photoSaved = stillOpen,
-                )
-            }
+            _uiState.update { it.afterDraftSaved(draftUuid, photo, thumbnail, stillOpen) }
         }
     }
 
@@ -248,9 +243,9 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) { file.delete() } // never leave half a photo behind
     }
 
-    /** The screen calls this once it has reacted to `photoSaved`. */
+    /** The screen calls this once it has reacted to `savedDraftUuid`. */
     fun onPhotoHandled() {
-        _uiState.update { it.copy(photoSaved = false) }
+        _uiState.update { it.copy(savedDraftUuid = null) }
     }
 
     fun retry() {
@@ -268,6 +263,22 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         return File(folder, "${UUID.randomUUID()}.jpg")
     }
 }
+
+/**
+ * The camera state once a photo's Draft is saved. When the camera is still open, it carries
+ * the new Draft's uuid so the screen can open the editor for it. Pure, so tests can check it.
+ */
+internal fun CaptureUiState.afterDraftSaved(
+    draftUuid: String,
+    photo: CapturedPhoto,
+    thumbnail: ImageBitmap?,
+    stillOpen: Boolean,
+): CaptureUiState = copy(
+    isSaving = false,
+    thumbnail = thumbnail ?: this.thumbnail,
+    capturedPhoto = photo,
+    savedDraftUuid = if (stillOpen) draftUuid else null,
+)
 
 /** Loads a small, upright copy of the photo. The full photo would waste memory on a 52dp square. */
 private fun loadThumbnail(file: File): ImageBitmap? {

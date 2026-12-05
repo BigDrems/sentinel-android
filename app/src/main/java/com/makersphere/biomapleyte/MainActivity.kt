@@ -34,6 +34,7 @@ import com.makersphere.biomapleyte.ui.screens.GuideScreen
 import com.makersphere.biomapleyte.ui.screens.LeaderboardScreen
 import com.makersphere.biomapleyte.ui.screens.LoginScreen
 import com.makersphere.biomapleyte.ui.screens.MapScreen
+import com.makersphere.biomapleyte.ui.screens.PrivacyNoticeScreen
 import com.makersphere.biomapleyte.ui.screens.ProfileScreen
 import com.makersphere.biomapleyte.ui.screens.SpeciesScreen
 import com.makersphere.biomapleyte.ui.screens.WelcomeScreen
@@ -99,13 +100,16 @@ fun SentinelApp() {
                 Route.Profile -> ProfileScreen(
                     onFieldLog = { nav.reset(Route.FieldLog) }, // switches to the My Observations tab
                     onLeaderboard = { nav.go(Route.Leaderboard) },
+                    onPrivacyNotice = { nav.go(Route.PrivacyNotice) },
                     onLogOut = { nav.reset(Route.Welcome) },
                 )
                 Route.Capture -> CaptureScreen(
                     onClose = { nav.back() },
-                    onPhotoTaken = { nav.go(Route.Analysis(lowConfidence = false)) },
+                    // The photo is already a saved Draft: open its editor in place of the camera.
+                    onPhotoTaken = { draftUuid -> nav.openNewDraft(draftUuid) },
                 )
-                is Route.Analysis -> AnalysisScreen(
+                // Prototype with fake AI guesses: unreachable while Explore is off.
+                is Route.Analysis -> if (FeatureFlags.EXPLORE_ENABLED) AnalysisScreen(
                     lowConfidence = current.lowConfidence,
                     onBack = { nav.back() },
                     onSubmit = {
@@ -139,6 +143,7 @@ fun SentinelApp() {
                     draftUuid = current.draftUuid,
                     onClose = { nav.back() },
                 )
+                Route.PrivacyNotice -> PrivacyNoticeScreen(onBack = { nav.back() })
                 // Unreachable while community is off: the Navigator never opens it.
                 Route.Leaderboard -> if (FeatureFlags.COMMUNITY_ENABLED) LeaderboardScreen(
                     onBack = { nav.back() },

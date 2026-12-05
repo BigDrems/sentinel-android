@@ -107,7 +107,7 @@ private val LocationPermissions = arrayOf(
  * then shows the camera (allowed) or an explanation (not allowed).
  */
 @Composable
-fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: () -> Unit) {
+fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: (draftUuid: String) -> Unit) {
     val context = LocalContext.current
     var hasPermission by remember { mutableStateOf(hasCameraPermission(context)) }
 
@@ -193,7 +193,7 @@ private fun CameraPermissionNeeded(onAllow: () -> Unit, onOpenSettings: () -> Un
 @Composable
 private fun CameraContent(
     onClose: () -> Unit,
-    onPhotoTaken: () -> Unit,
+    onPhotoTaken: (draftUuid: String) -> Unit,
     viewModel: CaptureViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -219,16 +219,15 @@ private fun CameraContent(
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.runLocation() }
     }
 
-    // After a photo is saved: show the thumbnail for a moment, then move on.
+    // After a photo's Draft is saved: show the thumbnail for a moment, then open its editor.
     val goToNextPage by rememberUpdatedState(onPhotoTaken)
-    LaunchedEffect(state.photoSaved) {
-        if (state.photoSaved) {
-            delay(500)
-            viewModel.onPhotoHandled()
-            goToNextPage()
-        }
+    LaunchedEffect(state.savedDraftUuid) {
+        val draftUuid = state.savedDraftUuid ?: return@LaunchedEffect
+        delay(500)
+        viewModel.onPhotoHandled()
+        goToNextPage(draftUuid)
     }
-    val busy = state.isSaving || state.photoSaved
+    val busy = state.isSaving || state.savedDraftUuid != null
 
     Column(Modifier.fillMaxSize().background(CameraBlack)) {
         // Viewfinder

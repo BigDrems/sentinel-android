@@ -28,13 +28,16 @@ sealed interface Route : Serializable {
     /** Edits one local Draft. Carries only its uuid; the editor loads the rest from the database. */
     data class DraftEditor(val draftUuid: String) : Route
     data object Leaderboard : Route
+
+    /** Placeholder until the app shows the server's current Privacy Notice. */
+    data object PrivacyNotice : Route
 }
 
 /** False for pages that are switched off (see FeatureFlags). The Navigator never opens them. */
 val Route.isEnabled: Boolean
     get() = when (this) {
         Route.Feed, Route.Leaderboard -> FeatureFlags.COMMUNITY_ENABLED
-        Route.Map, Route.Guide, is Route.SpeciesPage, is Route.Detail -> FeatureFlags.EXPLORE_ENABLED
+        Route.Map, Route.Guide, is Route.SpeciesPage, is Route.Detail, is Route.Analysis -> FeatureFlags.EXPLORE_ENABLED
         else -> true
     }
 
@@ -82,6 +85,18 @@ class Navigator(initial: List<Route>) {
     fun back() {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
+
+    /** Swaps the top page for another, so back skips the old one. */
+    fun replaceTop(route: Route) {
+        if (!route.isEnabled) return
+        stack[stack.lastIndex] = route
+    }
+
+    /**
+     * After a capture: the camera page becomes the new Draft's editor. Back from the editor
+     * returns to where the camera was opened from, not to a camera that is already closed.
+     */
+    fun openNewDraft(draftUuid: String) = replaceTop(Route.DraftEditor(draftUuid))
 
     fun reset(route: Route) {
         if (!route.isEnabled) return
