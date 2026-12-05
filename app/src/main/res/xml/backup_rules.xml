@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
+   Backup rules for Android 11 and older (API 30 and below). Android 12+ reads
+   data_extraction_rules.xml instead; keep both files in step.
    See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older than API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+
+   Drafts hold exact locations (possibly of sensitive species) and their photos,
+   so they never leave this phone through a backup.
+   Room also writes -wal, -shm and -journal files next to the database; they hold
+   recent changes, so they are excluded too.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="database" path="sentinel.db" />
+    <exclude domain="database" path="sentinel.db-wal" />
+    <exclude domain="database" path="sentinel.db-shm" />
+    <exclude domain="database" path="sentinel.db-journal" />
+    <exclude domain="file" path="observations/" />
 </full-backup-content>
