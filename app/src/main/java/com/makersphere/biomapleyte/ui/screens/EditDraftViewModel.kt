@@ -1,0 +1,226 @@
+package com.makersphere.biomapleyte.ui.screens
+
+import android.util.Log
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.makersphere.biomapleyte.SentinelApplication
+import com.makersphere.biomapleyte.data.local.DraftMedia
+import com.makersphere.biomapleyte.data.local.DraftObservation
+import com.makersphere.biomapleyte.data.local.DraftRepository
+import com.makersphere.biomapleyte.data.local.WildlifeCategory
+import com.makersphere.biomapleyte.location.LocationFix
+import com.makersphere.biomapleyte.location.LocationReader
+import com.makersphere.biomapleyte.ui.images.decodeSampledPhoto
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val TAG = "EditDraftViewModel"
+
+// Big enough to look sharp across the screen, small enough to load quickly (about 1-3 MB).
+private const val PREVIEW_PX = 720
+
+/** Why "Use my current location" didn't work. */
+enum class LocationProblem { NoPermission, NotFound }
+
+/** A one-time note for the user, shown as a snackbar. */
+enum class EditorMessage { Saved, SaveFailed, LocationUpdated }
+
+/** Everything the Draft editor shows. */
+sealed interface EditorUiState {
+    data object Loading : EditorUiState
+
+    /** The Draft isn't in the database (deleted, for example). */
+    data object NotFound : EditorUiState
+
+    data class Editing(
+        val saved: DraftObservation, // the Draft as it is in the database
+        val media: List<DraftMedia>,
+        val form: DraftForm, // what the user has typed so far
+        val savedForm: DraftForm, // the form as it was after loading or the last save
+        val isSaving: Boolean = false,
+        val isLocating: Boolean = false,
+        val locationProblem: LocationProblem? = null,
+        val message: EditorMessage? = null,
+    ) : EditorUiState {
+        val errors: DraftFormErrors get() = validate(form)
+        val hasChanges: Boolean get() = form != savedForm
+        val canSave: Boolean get() = !isSaving && !isLocating && errors.isValid
+        val status: String get() = formStatusText(form, saved, media)
+    }
+}
+
+/**
+ * Holds the Draft editor's form. It lives in the Activity's ViewModel store, so it keeps the
+ * typed text when the phone rotates; [open] starts it fresh each time the editor is opened.
+ */
+class EditDraftViewModel(
+    private val repository: DraftRepository,
+    private val readLocation: suspend () -> LocationFix?,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow<EditorUiState>(EditorUiState.Loading)
+    val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
+
+    private val _photo = MutableStateFlow<ImageBitmap?>(null)
+    val photo: StateFlow<ImageBitmap?> = _photo.asStateFlow()
+
+    // Which opening of the editor this state belongs to. The screen keeps the same id across
+    // rotation and makes a new one each time the editor is opened.
+    // The screen shows uiState only when this matches its own id, so it never flashes
+    // the Draft from the last time the editor was open.
+    private val _openSession = MutableStateFlow<String?>(null)
+    val openSession: StateFlow<String?> = _openSession.asStateFlow()
+    private var session: String?
+        get() = _openSession.value
+        set(value) {
+            _openSession.value = value
+        }
+    private var loadJob: Job? = null
+    private var locationJob: Job? = null
+
+    /** Called by the screen. Loads the Draft, unless this is the same opening (a rotation). */
+    fun open(draftUuid: String, sessionId: String) {
+        if (sessionId == session) return
+        loadJob?.cancel()
+        locationJob?.cancel()
+        // Clear first, then switch the session, so the old Draft is never shown under the new id.
+        _uiState.value = EditorUiState.Loading
+        _photo.value = null
+        session = sessionId
+        loadJob = viewModelScope.launch {
+            val draft = try {
+                repository.getDraft(draftUuid) // Room runs this off the main thread
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not load a draft", e)
+                null
+            }
+            if (draft == null) {
+                _uiState.value = EditorUiState.NotFound
+                return@launch
+            }
+            val form = DraftForm.from(draft.observation)
+            _uiState.value = EditorUiState.Editing(draft.observation, draft.media, form, savedForm = form)
+            draft.media.firstOrNull()?.let { media ->
+                _photo.value = withContext(Dispatchers.IO) { decodeSampledPhoto(repository.fileOf(media), PREVIEW_PX) }
+            }
+        }
+    }
+
+    // Changes the form only while a Draft is loaded.
+    private fun editForm(change: (DraftForm) -> DraftForm) = _uiState.update { state ->
+        if (state is EditorUiState.Editing) state.copy(form = change(state.form)) else state
+    }
+
+    private fun editState(change: (EditorUiState.Editing) -> EditorUiState.Editing) = _uiState.update { state ->
+        if (state is EditorUiState.Editing) change(state) else state
+    }
+
+    fun setCategory(category: WildlifeCategory) = editForm { it.copy(category = category) }
+    fun setCommonName(text: String) = editForm { it.copy(commonName = text) }
+    fun setScientificName(text: String) = editForm { it.copy(scientificName = text) }
+    fun setDescription(text: String) = editForm { it.copy(description = text) }
+    fun setHabitatNotes(text: String) = editForm { it.copy(habitatNotes = text) }
+    fun setBehaviorNotes(text: String) = editForm { it.copy(behaviorNotes = text) }
+    fun setSensitive(sensitive: Boolean) = editForm { it.copy(isSensitive = sensitive) }
+
+    fun startCoordinateEntry() {
+        editForm { it.copy(coordinateEntry = CoordinateEntry()) }
+        editState { it.copy(locationProblem = null) }
+    }
+
+    fun setLatitudeText(text: String) = editForm { it.copy(coordinateEntry = it.coordinateEntry?.copy(latitude = text)) }
+    fun setLongitudeText(text: String) = editForm { it.copy(coordinateEntry = it.coordinateEntry?.copy(longitude = text)) }
+
+    /** Closes the boxes and keeps the location from before. */
+    fun cancelCoordinateEntry() = editForm { it.copy(coordinateEntry = null) }
+
+    fun removeLocation() {
+        editForm { it.copy(location = null, coordinateEntry = null) }
+        editState { it.copy(locationProblem = null) }
+    }
+
+    /** The screen checked the permission first; call this only when location is allowed. */
+    fun useCurrentLocation() {
+        val state = _uiState.value as? EditorUiState.Editing ?: return
+        if (state.isLocating) return
+        editState { it.copy(isLocating = true, locationProblem = null) }
+        val mySession = session
+        locationJob = viewModelScope.launch {
+            val fix = try {
+                readLocation() // one reading, gives up after 15 seconds
+            } finally {
+                if (mySession == session) editState { it.copy(isLocating = false) }
+            }
+            if (mySession != session) return@launch // the editor was closed and opened again
+            if (fix == null) {
+                editState { it.copy(locationProblem = LocationProblem.NotFound) }
+            } else {
+                editForm {
+                    it.copy(location = FormLocation(fix.latitude, fix.longitude, fix.accuracyMeters), coordinateEntry = null)
+                }
+                editState { it.copy(message = EditorMessage.LocationUpdated) }
+            }
+        }
+    }
+
+    fun onLocationPermissionDenied() = editState { it.copy(locationProblem = LocationProblem.NoPermission) }
+
+    fun save() {
+        val state = _uiState.value as? EditorUiState.Editing ?: return
+        if (!state.canSave) return
+        val submitted = state.form
+        editState { it.copy(isSaving = true) }
+        viewModelScope.launch {
+            val saved = try {
+                repository.update(submitted.applyTo(state.saved)) // the same uuid: an upsert
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not save a draft", e) // the exception never holds the notes
+                editState { it.copy(isSaving = false, message = EditorMessage.SaveFailed) }
+                return@launch
+            }
+            if (saved == null) {
+                _uiState.value = EditorUiState.NotFound // deleted while it was open
+                return@launch
+            }
+            val savedForm = DraftForm.from(saved) // trimmed, typed coordinates applied
+            editState {
+                it.copy(
+                    saved = saved,
+                    savedForm = savedForm,
+                    // Keep anything typed while saving; otherwise show the tidied values.
+                    form = if (it.form == submitted) savedForm else it.form,
+                    isSaving = false,
+                    message = EditorMessage.Saved,
+                )
+            }
+        }
+    }
+
+    /** The screen calls this after showing the message. */
+    fun onMessageShown() = editState { it.copy(message = null) }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as SentinelApplication
+                val reader = LocationReader(app)
+                EditDraftViewModel(app.draftRepository, readLocation = reader::readOnce)
+            }
+        }
+    }
+}

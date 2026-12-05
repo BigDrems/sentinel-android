@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.makersphere.biomapleyte.navigation.Navigator
 import com.makersphere.biomapleyte.navigation.Route
@@ -25,6 +25,7 @@ import com.makersphere.biomapleyte.ui.components.WelcomeBrown
 import com.makersphere.biomapleyte.ui.screens.AnalysisScreen
 import com.makersphere.biomapleyte.ui.screens.CaptureScreen
 import com.makersphere.biomapleyte.ui.screens.DetailScreen
+import com.makersphere.biomapleyte.ui.screens.DraftEditorScreen
 import com.makersphere.biomapleyte.ui.screens.FeedScreen
 import com.makersphere.biomapleyte.ui.screens.FieldLogScreen
 import com.makersphere.biomapleyte.ui.screens.GuideScreen
@@ -52,7 +53,8 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun SentinelApp() {
-    val nav = remember { Navigator(Route.Welcome) }
+    // Saveable: rotating the phone keeps the open pages instead of going back to Welcome.
+    val nav = rememberSaveable(saver = Navigator.Saver) { Navigator(Route.Welcome) }
     val current = nav.current
 
     // Android's back gesture/button closes the top page
@@ -127,6 +129,11 @@ fun SentinelApp() {
                 Route.FieldLog -> FieldLogScreen(
                     onBack = { nav.back() },
                     onCapture = { nav.go(Route.Capture) },
+                    onOpenDraft = { uuid -> nav.go(Route.DraftEditor(uuid)) },
+                )
+                is Route.DraftEditor -> DraftEditorScreen(
+                    draftUuid = current.draftUuid,
+                    onClose = { nav.back() },
                 )
                 Route.Leaderboard -> LeaderboardScreen(
                     onBack = { nav.back() },

@@ -23,6 +23,20 @@ interface DraftDao {
         upsertMedia(media)
     }
 
+    @Query("SELECT EXISTS(SELECT 1 FROM observation WHERE uuid = :uuid)")
+    suspend fun exists(uuid: String): Boolean
+
+    /**
+     * Upserts, but only if the Draft is still there. Without this check, saving a Draft
+     * that was just deleted would bring back its row without its photo.
+     */
+    @Transaction
+    suspend fun upsertIfExists(observation: DraftObservation): Boolean {
+        if (!exists(observation.uuid)) return false
+        upsertObservation(observation)
+        return true
+    }
+
     @Transaction
     @Query("SELECT * FROM observation ORDER BY observed_at DESC")
     fun observeDrafts(): Flow<List<DraftWithMedia>>

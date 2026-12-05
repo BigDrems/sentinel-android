@@ -18,9 +18,13 @@ fun categoryText(observation: DraftObservation): String =
  * How exact the saved location is ("±8 m"), or "No location".
  * Never shows the coordinates: they could point to a sensitive species.
  */
-fun locationText(observation: DraftObservation): String {
-    if (observation.latitude == null || observation.longitude == null) return "No location"
-    val accuracy = observation.locationAccuracyM ?: return "Location saved"
+fun locationText(observation: DraftObservation): String =
+    locationText(observation.latitude, observation.longitude, observation.locationAccuracyM)
+
+/** Same as above, for a location that isn't saved yet (the Draft editor). */
+fun locationText(latitude: Double?, longitude: Double?, accuracyM: Float?): String {
+    if (latitude == null || longitude == null) return "No location"
+    val accuracy = accuracyM ?: return "Location saved"
     return "±${accuracy.roundToInt()} m"
 }
 

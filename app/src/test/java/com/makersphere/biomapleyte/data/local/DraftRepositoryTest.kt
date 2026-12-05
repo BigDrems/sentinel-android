@@ -3,6 +3,8 @@ package com.makersphere.biomapleyte.data.local
 import android.database.sqlite.SQLiteConstraintException
 import androidx.room.Room
 import com.makersphere.biomapleyte.location.LocationFix
+import com.makersphere.biomapleyte.ui.screens.DraftForm
+import com.makersphere.biomapleyte.ui.screens.applyTo
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.flow.first
@@ -95,6 +97,40 @@ class DraftRepositoryTest {
         assertEquals("Forest edge", draft.observation.habitatNotes)
         assertEquals(original.observation.createdAt, draft.observation.createdAt)
         assertEquals(original.media, draft.media)
+    }
+
+    @Test
+    fun editorSavingTheSameDraftTwice_keepsOneRow() = runBlocking {
+        val uuid = repository.createFromPhoto(newPhoto("a"), observedAt, fix)
+        val original = repository.getDraft(uuid)!!
+
+        // What the Draft editor does: change the form, apply it to the saved Draft, save.
+        val first = DraftForm.from(original.observation).copy(category = WildlifeCategory.Bird, description = "Perched")
+        val savedOnce = repository.update(first.applyTo(original.observation))!!
+        val second = DraftForm.from(savedOnce).copy(behaviorNotes = "Calling")
+        val savedTwice = repository.update(second.applyTo(savedOnce))!!
+
+        val draft = repository.drafts.first().single() // fails if there are two
+        assertEquals(WildlifeCategory.Bird, draft.observation.wildlifeCategory)
+        assertEquals("Perched", draft.observation.description)
+        assertEquals("Calling", draft.observation.behaviorNotes)
+        assertEquals(original.media, draft.media) // the photo is kept
+        assertEquals(original.observation.createdAt, draft.observation.createdAt)
+        assertFalse(savedTwice.updatedAt.isBefore(original.observation.updatedAt))
+        database.openHelper.readableDatabase.query("SELECT COUNT(*) FROM observation").use {
+            it.moveToFirst()
+            assertEquals(1, it.getInt(0))
+        }
+    }
+
+    @Test
+    fun editorSavingADeletedDraft_doesNotBringItBack() = runBlocking {
+        val uuid = repository.createFromPhoto(newPhoto("a"), observedAt, fix)
+        val open = repository.getDraft(uuid)!!.observation
+        repository.delete(uuid)
+
+        assertNull(repository.update(open.copy(wildlifeCategory = WildlifeCategory.Bird)))
+        assertTrue(repository.drafts.first().isEmpty())
     }
 
     @Test

@@ -38,6 +38,8 @@ import com.makersphere.biomapleyte.ui.theme.Gold
 import com.makersphere.biomapleyte.ui.theme.GoldDark
 import com.makersphere.biomapleyte.ui.theme.Ink
 import com.makersphere.biomapleyte.ui.theme.Line
+import com.makersphere.biomapleyte.ui.theme.Muted
+import com.makersphere.biomapleyte.ui.theme.Tint
 import com.makersphere.biomapleyte.ui.theme.SentinelTheme
 
 enum class ChunkyStyle { Primary, Secondary, Outline }
@@ -57,14 +59,17 @@ fun ChunkyButton(
     modifier: Modifier = Modifier,
     style: ChunkyStyle = ChunkyStyle.Primary,
     height: Dp = 52.dp,
+    enabled: Boolean = true,
 ) {
     val face: Color
     val edge: Color
     val textColor: Color
-    when (style) {
-        ChunkyStyle.Primary -> { face = Gold; edge = GoldDark; textColor = Ink }
-        ChunkyStyle.Secondary -> { face = Brown; edge = BrownDark; textColor = Color.White }
-        ChunkyStyle.Outline -> { face = CardWhite; edge = Line; textColor = Ink }
+    when {
+        // Disabled: grey whatever the style. Screen readers also hear "disabled".
+        !enabled -> { face = Tint; edge = Line; textColor = Muted }
+        style == ChunkyStyle.Primary -> { face = Gold; edge = GoldDark; textColor = Ink }
+        style == ChunkyStyle.Secondary -> { face = Brown; edge = BrownDark; textColor = Color.White }
+        else -> { face = CardWhite; edge = Line; textColor = Ink }
     }
 
     val depth = 4.dp
@@ -79,6 +84,7 @@ fun ChunkyButton(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
+                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             ),

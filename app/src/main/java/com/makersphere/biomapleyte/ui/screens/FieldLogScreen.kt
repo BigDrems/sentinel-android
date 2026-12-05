@@ -1,8 +1,10 @@
 package com.makersphere.biomapleyte.ui.screens
 
+import android.content.Context
 import android.text.format.DateUtils
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,12 +59,14 @@ import com.makersphere.biomapleyte.ui.theme.Ink
 import com.makersphere.biomapleyte.ui.theme.Muted
 import com.makersphere.biomapleyte.ui.theme.Paper
 import com.makersphere.biomapleyte.ui.theme.Tint
+import java.time.Instant
 
 /** The Drafts saved on this phone, newest first. */
 @Composable
 fun FieldLogScreen(
     onBack: () -> Unit,
     onCapture: () -> Unit,
+    onOpenDraft: (uuid: String) -> Unit,
     viewModel: FieldLogViewModel = viewModel(factory = FieldLogViewModel.Factory),
 ) {
     // Listens to the Drafts only while this screen is visible, and redraws when they change.
@@ -91,6 +95,7 @@ fun FieldLogScreen(
                                 draft = draft,
                                 cachedThumbnail = viewModel::cachedThumbnail,
                                 loadThumbnail = viewModel::thumbnail,
+                                onOpen = { onOpenDraft(draft.observation.uuid) },
                                 onDelete = { pendingDelete = draft.observation.uuid },
                                 modifier = Modifier.animateItem(),
                             )
@@ -116,22 +121,16 @@ private fun DraftRow(
     draft: DraftWithMedia,
     cachedThumbnail: (DraftMedia) -> ImageBitmap?,
     loadThumbnail: suspend (DraftMedia) -> ImageBitmap?,
+    onOpen: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val observation = draft.observation
     val category = categoryText(observation)
-    val context = LocalContext.current
-    // The phone's own date and time style (language, 12/24-hour), in its time zone.
-    val observed = DateUtils.formatDateTime(
-        context,
-        observation.observedAt.toEpochMilli(),
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
-    )
+    val observed = observedAtText(LocalContext.current, observation.observedAt)
 
-    // TODO: open the Draft editor when a row is tapped (next step). Until then the row
-    //  is not clickable, so screen readers don't announce a button that does nothing.
-    ChunkyCard(modifier.fillMaxWidth()) {
+    // Tapping the card opens the Draft editor. Screen readers say "Double-tap to edit draft".
+    ChunkyCard(modifier.fillMaxWidth().clickable(onClickLabel = "Edit draft", onClick = onOpen)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             DraftThumbnail(draft.media.firstOrNull(), cachedThumbnail, loadThumbnail)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -156,6 +155,13 @@ private fun DraftRow(
         }
     }
 }
+
+/** The phone's own date and time style (language, 12/24-hour), in its time zone. */
+internal fun observedAtText(context: Context, observedAt: Instant): String = DateUtils.formatDateTime(
+    context,
+    observedAt.toEpochMilli(),
+    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
+)
 
 /** The words carry the meaning; the color only helps. */
 @Composable

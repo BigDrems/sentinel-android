@@ -1,14 +1,9 @@
 package com.makersphere.biomapleyte.ui.screens
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -18,8 +13,7 @@ import com.makersphere.biomapleyte.SentinelApplication
 import com.makersphere.biomapleyte.data.local.DraftMedia
 import com.makersphere.biomapleyte.data.local.DraftRepository
 import com.makersphere.biomapleyte.data.local.DraftWithMedia
-import java.io.File
-import java.io.IOException
+import com.makersphere.biomapleyte.ui.images.decodeSampledPhoto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -82,7 +76,7 @@ class FieldLogViewModel(private val repository: DraftRepository) : ViewModel() {
     suspend fun thumbnail(media: DraftMedia): ImageBitmap? {
         thumbnails.get(media.uuid)?.let { return it }
         val file = repository.fileOf(media)
-        val loaded = withContext(Dispatchers.IO) { decodeThumbnail(file) } ?: return null
+        val loaded = withContext(Dispatchers.IO) { decodeSampledPhoto(file, THUMBNAIL_PX) } ?: return null
         thumbnails.put(media.uuid, loaded)
         return loaded
     }
@@ -96,34 +90,4 @@ class FieldLogViewModel(private val repository: DraftRepository) : ViewModel() {
             }
         }
     }
-}
-
-/** Reads only a shrunk copy of the photo (never the full 12-megapixel image), turned upright. */
-private fun decodeThumbnail(file: File): ImageBitmap? {
-    if (!file.exists()) return null
-    // First read only the size, then load a version shrunk by a power of two.
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, options)
-    if (options.outWidth <= 0 || options.outHeight <= 0) return null
-    var shrink = 1
-    while (minOf(options.outWidth, options.outHeight) / (shrink * 2) >= THUMBNAIL_PX) shrink *= 2
-    options.inJustDecodeBounds = false
-    options.inSampleSize = shrink
-    val bitmap = BitmapFactory.decodeFile(file.path, options) ?: return null
-
-    // Cameras often save photos sideways plus a note (EXIF) saying how to turn them.
-    val degrees = try {
-        when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
-        }
-    } catch (e: IOException) {
-        Log.w(TAG, "Could not read a photo's rotation", e)
-        0f
-    }
-    if (degrees == 0f) return bitmap.asImageBitmap()
-    val turn = Matrix().apply { postRotate(degrees) }
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true).asImageBitmap()
 }

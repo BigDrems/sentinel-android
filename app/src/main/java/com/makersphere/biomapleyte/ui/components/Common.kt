@@ -152,7 +152,7 @@ fun SectionLabel(text: String) {
     Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = Muted)
 }
 
-/** Round icon button (back, close, filters...). */
+/** Round icon button (back, close, filters...). The circle is 44dp; the touch area is 48dp. */
 @Composable
 fun CircleIconButton(
     icon: ImageVector,
@@ -164,14 +164,20 @@ fun CircleIconButton(
 ) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(background)
-            .then(if (outlined) Modifier.border(2.dp, Line, CircleShape) else Modifier)
             .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
+        Box(
+            Modifier
+                .size(44.dp)
+                .background(background, CircleShape)
+                .then(if (outlined) Modifier.border(2.dp, Line, CircleShape) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = description, tint = tint, modifier = Modifier.size(20.dp))
+        }
     }
 }
 

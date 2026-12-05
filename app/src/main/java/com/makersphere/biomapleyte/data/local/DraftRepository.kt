@@ -55,6 +55,15 @@ class DraftRepository(private val dao: DraftDao, private val filesDir: File) {
         dao.upsertDraft(observation.copy(updatedAt = Instant.now()), media)
     }
 
+    /**
+     * Saves edits to a Draft that is already saved (an upsert on the same uuid), and stamps
+     * updatedAt. Returns the saved Draft, or null if it was deleted in the meantime.
+     */
+    suspend fun update(observation: DraftObservation): DraftObservation? {
+        val stamped = observation.copy(updatedAt = Instant.now())
+        return if (dao.upsertIfExists(stamped)) stamped else null
+    }
+
     /** Deletes the Draft and its photo files. */
     suspend fun delete(uuid: String) {
         val draft = dao.getDraft(uuid) ?: return
