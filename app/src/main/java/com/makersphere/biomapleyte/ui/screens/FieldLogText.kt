@@ -28,7 +28,7 @@ fun locationText(latitude: Double?, longitude: Double?, accuracyM: Float?): Stri
     return "±${accuracy.roundToInt()} m"
 }
 
-/** For the Profile's "My field log" row: "No drafts yet", "1 draft", "3 drafts". */
+/** For the Profile's "My Observations" row: "No drafts yet", "1 draft", "3 drafts". */
 fun draftCountText(count: Int): String = when (count) {
     0 -> "No drafts yet"
     1 -> "1 draft"

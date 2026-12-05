@@ -107,7 +107,7 @@ fun ProfileScreen(
                         HorizontalDivider(color = Tint)
                     }
                     // Blank for the split second before the database answers.
-                    MenuRow(SentinelIcons.Log, "My field log", draftCount?.let(::draftCountText).orEmpty(), onFieldLog)
+                    MenuRow(SentinelIcons.Log, "My Observations", draftCount?.let(::draftCountText).orEmpty(), onFieldLog)
                     HorizontalDivider(color = Tint)
                     MenuRow(SentinelIcons.Bookmark, "Saved species", "", {})
                     HorizontalDivider(color = Tint)

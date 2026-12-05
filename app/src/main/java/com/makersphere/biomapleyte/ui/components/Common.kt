@@ -1,5 +1,9 @@
 package com.makersphere.biomapleyte.ui.components
 
+import com.makersphere.biomapleyte.navigation.splitAroundCamera
+import com.makersphere.biomapleyte.navigation.TabRoutes
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -56,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.makersphere.biomapleyte.config.FeatureFlags
 import com.makersphere.biomapleyte.data.SampleData
 import com.makersphere.biomapleyte.data.Sighting
 import com.makersphere.biomapleyte.data.SightingState
@@ -325,45 +328,53 @@ fun BantaySays(text: String, mascotSize: Dp = 60.dp, tilt: Float = 0f) {
 
 @Composable
 fun SentinelBottomBar(current: Route, onTab: (Route) -> Unit, onCapture: () -> Unit) {
+    // Left and right of the camera. Both halves get the same width (weight 1 each) and the
+    // camera slot has a fixed width, so the camera stays exactly centered however many tabs
+    // each side has. Tabs share their half equally.
+    val (left, right) = splitAroundCamera(TabRoutes)
     Column(Modifier.fillMaxWidth().background(CardWhite)) {
         Box(Modifier.fillMaxWidth().height(2.dp).background(Line))
         Row(
             modifier = Modifier.fillMaxWidth().height(68.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The camera button always stays in the exact middle: each side of it adds up to weight 2.
-            if (FeatureFlags.COMMUNITY_ENABLED) {
-                TabItem(SentinelIcons.Map, "Map", current == Route.Map) { onTab(Route.Map) }
-                TabItem(SentinelIcons.Feed, "Feed", current == Route.Feed) { onTab(Route.Feed) }
-            } else {
-                // Feed is hidden, so Guide moves to the left of the camera...
-                TabItem(SentinelIcons.Map, "Map", current == Route.Map) { onTab(Route.Map) }
-                TabItem(SentinelIcons.Guide, "Guide", current == Route.Guide) { onTab(Route.Guide) }
+            Row(Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                left.forEach { TabItem(it, current == it) { onTab(it) } }
             }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(CameraSlotWidth), contentAlignment = Alignment.Center) {
                 CaptureButton(onCapture)
             }
-            if (FeatureFlags.COMMUNITY_ENABLED) {
-                TabItem(SentinelIcons.Guide, "Guide", current == Route.Guide) { onTab(Route.Guide) }
-                TabItem(SentinelIcons.Profile, "Profile", current == Route.Profile) { onTab(Route.Profile) }
-            } else {
-                // ...and Profile fills the right half on its own (weight 2), centered in it.
-                TabItem(SentinelIcons.Profile, "Profile", current == Route.Profile, weight = 2f) { onTab(Route.Profile) }
+            Row(Modifier.weight(1f).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+                right.forEach { TabItem(it, current == it) { onTab(it) } }
             }
         }
     }
 }
 
+private val CameraSlotWidth = 88.dp
+
+/** The icon and label each tab shows. */
+private fun tabLook(route: Route): Pair<ImageVector, String> = when (route) {
+    Route.FieldLog -> SentinelIcons.Log to "My Observations"
+    Route.Map -> SentinelIcons.Map to "Map"
+    Route.Feed -> SentinelIcons.Feed to "Feed"
+    Route.Guide -> SentinelIcons.Guide to "Guide"
+    Route.Profile -> SentinelIcons.Profile to "Profile"
+    else -> error("$route is not a tab")
+}
+
 @Composable
-private fun RowScope.TabItem(icon: ImageVector, label: String, selected: Boolean, weight: Float = 1f, onClick: () -> Unit) {
+private fun RowScope.TabItem(route: Route, selected: Boolean, onClick: () -> Unit) {
+    val (icon, label) = tabLook(route)
     val color = if (selected) Brown else Muted
     Column(
         modifier = Modifier
-            .weight(weight)
-            .clickable(role = Role.Tab, onClick = onClick)
+            .weight(1f)
+            .fillMaxHeight()
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
         Box(
             modifier = Modifier
@@ -372,7 +383,14 @@ private fun RowScope.TabItem(icon: ImageVector, label: String, selected: Boolean
         ) {
             Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

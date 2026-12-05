@@ -18,4 +18,14 @@ object FeatureFlags {
      * - "Deferred: Android Explore tab": browsing other people's Observations waits.
      */
     const val COMMUNITY_ENABLED = false
+
+    /**
+     * Explore features: the Map tab, sighting Details, the species Guide and Species pages.
+     *
+     * Off, because sentinel-specs/analysis/business-logic-v1.1.md lists "Android Explore tab"
+     * as deferred: exploring approved Observations happens on Web for now. These screens
+     * still show prototype sample data, and the species list will come from the server's
+     * curated Taxon list. Android is Contributor-only, so its home is My Observations.
+     */
+    const val EXPLORE_ENABLED = false
 }

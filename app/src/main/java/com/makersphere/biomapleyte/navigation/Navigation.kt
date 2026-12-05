@@ -34,11 +34,26 @@ sealed interface Route : Serializable {
 val Route.isEnabled: Boolean
     get() = when (this) {
         Route.Feed, Route.Leaderboard -> FeatureFlags.COMMUNITY_ENABLED
+        Route.Map, Route.Guide, is Route.SpeciesPage, is Route.Detail -> FeatureFlags.EXPLORE_ENABLED
         else -> true
     }
 
-/** The tabs in the bottom bar, without switched-off ones. */
-val TabRoutes: List<Route> = listOf(Route.Map, Route.Feed, Route.Guide, Route.Profile).filter { it.isEnabled }
+/** Where the app goes after login: the Map when Explore is on, otherwise My Observations. */
+val HomeRoute: Route
+    get() = if (Route.Map.isEnabled) Route.Map else Route.FieldLog
+
+/** The tabs in the bottom bar, left to right, without switched-off ones. FieldLog = "My Observations". */
+val TabRoutes: List<Route> =
+    listOf(Route.FieldLog, Route.Map, Route.Feed, Route.Guide, Route.Profile).filter { it.isEnabled }
+
+/**
+ * Splits the tabs into the left and right side of the camera button. With an odd number,
+ * the left side gets the extra tab; the bar still gives both sides the same total width.
+ */
+fun <T> splitAroundCamera(tabs: List<T>): Pair<List<T>, List<T>> {
+    val leftCount = (tabs.size + 1) / 2
+    return tabs.take(leftCount) to tabs.drop(leftCount)
+}
 
 /**
  * A simple "back stack": a list of pages, newest last.

@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +47,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.makersphere.biomapleyte.data.local.DraftMedia
 import com.makersphere.biomapleyte.data.local.DraftWithMedia
 import com.makersphere.biomapleyte.data.local.canSubmit
-import com.makersphere.biomapleyte.ui.components.BackHeader
 import com.makersphere.biomapleyte.ui.components.Bantay
 import com.makersphere.biomapleyte.ui.components.ChunkyButton
 import com.makersphere.biomapleyte.ui.components.ChunkyCard
@@ -61,10 +62,9 @@ import com.makersphere.biomapleyte.ui.theme.Paper
 import com.makersphere.biomapleyte.ui.theme.Tint
 import java.time.Instant
 
-/** The Drafts saved on this phone, newest first. */
+/** "My Observations": the Drafts saved on this phone, newest first. A bottom-bar tab, so no back arrow. */
 @Composable
 fun FieldLogScreen(
-    onBack: () -> Unit,
     onCapture: () -> Unit,
     onOpenDraft: (uuid: String) -> Unit,
     viewModel: FieldLogViewModel = viewModel(factory = FieldLogViewModel.Factory),
@@ -76,7 +76,11 @@ fun FieldLogScreen(
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().background(Paper)) {
-        BackHeader("My field log", onBack)
+        Text(
+            "My Observations",
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+        )
         when (val current = state) {
             FieldLogUiState.Loading -> Unit // a split second; blank is calmer than a flash of "No drafts"
             is FieldLogUiState.Loaded ->

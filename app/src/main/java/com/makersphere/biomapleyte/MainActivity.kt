@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.makersphere.biomapleyte.config.FeatureFlags
+import com.makersphere.biomapleyte.navigation.HomeRoute
 import com.makersphere.biomapleyte.navigation.Navigator
 import com.makersphere.biomapleyte.navigation.Route
 import com.makersphere.biomapleyte.navigation.TabRoutes
@@ -85,17 +86,18 @@ fun SentinelApp() {
                 )
                 Route.Login -> LoginScreen(
                     onBack = { nav.back() },
-                    onLoggedIn = { nav.reset(Route.Map) },
+                    onLoggedIn = { nav.reset(HomeRoute) },
                 )
-                Route.Map -> MapScreen(onOpenSighting = { id -> nav.go(Route.Detail(id)) })
+                // Map, Guide, Detail and Species are unreachable while Explore is off.
+                Route.Map -> if (FeatureFlags.EXPLORE_ENABLED) MapScreen(onOpenSighting = { id -> nav.go(Route.Detail(id)) })
                 // Unreachable while community is off: the Navigator never opens it.
                 Route.Feed -> if (FeatureFlags.COMMUNITY_ENABLED) FeedScreen(
                     onOpenSighting = { id -> nav.go(Route.Detail(id)) },
                     onLeaderboard = { nav.go(Route.Leaderboard) },
                 )
-                Route.Guide -> GuideScreen(onOpenSpecies = { id -> nav.go(Route.SpeciesPage(id)) })
+                Route.Guide -> if (FeatureFlags.EXPLORE_ENABLED) GuideScreen(onOpenSpecies = { id -> nav.go(Route.SpeciesPage(id)) })
                 Route.Profile -> ProfileScreen(
-                    onFieldLog = { nav.go(Route.FieldLog) },
+                    onFieldLog = { nav.reset(Route.FieldLog) }, // switches to the My Observations tab
                     onLeaderboard = { nav.go(Route.Leaderboard) },
                     onLogOut = { nav.reset(Route.Welcome) },
                 )
@@ -107,29 +109,29 @@ fun SentinelApp() {
                     lowConfidence = current.lowConfidence,
                     onBack = { nav.back() },
                     onSubmit = {
-                        nav.reset(Route.Map)
-                        nav.go(Route.Detail("s1"))
+                        if (FeatureFlags.EXPLORE_ENABLED) {
+                            nav.reset(Route.Map)
+                            nav.go(Route.Detail("s1"))
+                        } else {
+                            nav.reset(Route.FieldLog) // no syncing yet: the capture is already a Draft there
+                        }
                     },
-                    onSaveDraft = {
-                        nav.reset(Route.Profile)
-                        nav.go(Route.FieldLog)
-                    },
+                    onSaveDraft = { nav.reset(Route.FieldLog) },
                     onAskCommunity = { nav.reset(Route.Feed) }, // hidden, and ignored, while community is off
                     onRetake = { nav.back() },
                 )
-                is Route.Detail -> DetailScreen(
+                is Route.Detail -> if (FeatureFlags.EXPLORE_ENABLED) DetailScreen(
                     sightingId = current.sightingId,
                     onBack = { nav.back() },
                     onOpenSpecies = { id -> nav.go(Route.SpeciesPage(id)) },
                 )
-                is Route.SpeciesPage -> SpeciesScreen(
+                is Route.SpeciesPage -> if (FeatureFlags.EXPLORE_ENABLED) SpeciesScreen(
                     speciesId = current.speciesId,
                     onBack = { nav.back() },
                     onSeeOnMap = { nav.reset(Route.Map) },
                     onSawOne = { nav.go(Route.Capture) },
                 )
                 Route.FieldLog -> FieldLogScreen(
-                    onBack = { nav.back() },
                     onCapture = { nav.go(Route.Capture) },
                     onOpenDraft = { uuid -> nav.go(Route.DraftEditor(uuid)) },
                 )

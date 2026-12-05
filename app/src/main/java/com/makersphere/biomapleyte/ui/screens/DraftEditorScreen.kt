@@ -510,7 +510,7 @@ private fun DraftGone(onClose: () -> Unit, modifier: Modifier) {
             color = Muted,
             textAlign = TextAlign.Center,
         )
-        ChunkyButton("Back to field log", onClick = onClose, modifier = Modifier.fillMaxWidth())
+        ChunkyButton("Back to My Observations", onClick = onClose, modifier = Modifier.fillMaxWidth())
     }
 }
 

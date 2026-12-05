@@ -7,64 +7,89 @@ import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
 
-/** Checks that switched-off community pages can't be reached by any route through the Navigator. */
+/** Checks that switched-off pages can't be reached by any route through the Navigator. */
 class NavigatorTest {
 
     @Before
-    fun communityIsOff() = assumeFalse("only meaningful while community is off", FeatureFlags.COMMUNITY_ENABLED)
-
-    @Test
-    fun communityPages_areDisabled() {
-        assertFalse(Route.Feed.isEnabled)
-        assertFalse(Route.Leaderboard.isEnabled)
+    fun communityAndExploreAreOff() {
+        assumeFalse("only meaningful while community is off", FeatureFlags.COMMUNITY_ENABLED)
+        assumeFalse("only meaningful while explore is off", FeatureFlags.EXPLORE_ENABLED)
     }
 
     @Test
-    fun bottomBarTabs_leaveOutFeed() = assertEquals(listOf(Route.Map, Route.Guide, Route.Profile), TabRoutes)
+    fun hiddenPages_areDisabled() {
+        listOf(Route.Feed, Route.Leaderboard, Route.Map, Route.Guide, Route.Detail("s1"), Route.SpeciesPage("eagle"))
+            .forEach { assertFalse("$it", it.isEnabled) }
+    }
+
+    @Test
+    fun bottomBarTabs_areMyObservationsAndProfile() =
+        assertEquals(listOf(Route.FieldLog, Route.Profile), TabRoutes)
+
+    @Test
+    fun afterLogin_theAppLandsOnMyObservations() = assertEquals(Route.FieldLog, HomeRoute)
 
     @Test
     fun go_ignoresHiddenPages() {
         val nav = Navigator(Route.Profile)
-        nav.go(Route.Leaderboard)
-        nav.go(Route.Feed)
+        listOf(Route.Leaderboard, Route.Feed, Route.Map, Route.Guide, Route.Detail("s1"), Route.SpeciesPage("eagle"))
+            .forEach(nav::go)
         assertEquals(listOf<Route>(Route.Profile), nav.stack.toList())
     }
 
     @Test
     fun reset_toAHiddenPage_keepsTheCurrentStack() {
-        val nav = Navigator(Route.Map)
+        val nav = Navigator(Route.FieldLog)
         nav.go(Route.Capture)
         nav.reset(Route.Feed) // what "Ask the community" used to do
-        assertEquals(listOf(Route.Map, Route.Capture), nav.stack.toList())
+        nav.reset(Route.Map) // what "Submit sighting" used to do
+        assertEquals(listOf(Route.FieldLog, Route.Capture), nav.stack.toList())
     }
 
     @Test
     fun back_neverLandsOnAHiddenPage() {
-        val nav = Navigator(Route.Map)
+        val nav = Navigator(Route.FieldLog)
         nav.go(Route.Leaderboard)
+        nav.go(Route.Detail("s1"))
         nav.go(Route.Capture)
         nav.back()
-        assertEquals(Route.Map, nav.current)
+        assertEquals(Route.FieldLog, nav.current)
     }
 
     @Test
     fun restoringASavedStack_dropsHiddenPages() {
-        val nav = Navigator(listOf(Route.Feed, Route.Detail("s1"), Route.Leaderboard))
-        assertEquals(listOf<Route>(Route.Detail("s1")), nav.stack.toList())
+        val nav = Navigator(listOf(Route.Map, Route.Feed, Route.FieldLog, Route.Detail("s1"), Route.DraftEditor("abc")))
+        assertEquals(listOf(Route.FieldLog, Route.DraftEditor("abc")), nav.stack.toList())
     }
 
     @Test
     fun restoringOnlyHiddenPages_startsAtWelcome() =
-        assertEquals(listOf<Route>(Route.Welcome), Navigator(listOf(Route.Feed)).stack.toList())
+        assertEquals(listOf<Route>(Route.Welcome), Navigator(listOf(Route.Feed, Route.Map)).stack.toList())
 
     @Test
     fun normalPages_stillWork() {
         val nav = Navigator(Route.Profile)
-        nav.go(Route.FieldLog)
+        nav.reset(Route.FieldLog)
         nav.go(Route.DraftEditor("abc"))
         nav.back()
-        assertEquals(Route.FieldLog, nav.current)
-        nav.reset(Route.Map)
-        assertEquals(listOf<Route>(Route.Map), nav.stack.toList())
+        assertEquals(listOf<Route>(Route.FieldLog), nav.stack.toList())
     }
+
+    // ---- Splitting the tabs around the camera (pure, works for any count) ----
+
+    @Test
+    fun split_evenCount_isHalfAndHalf() {
+        assertEquals(listOf("A") to listOf("B"), splitAroundCamera(listOf("A", "B")))
+        assertEquals(listOf("A", "B") to listOf("C", "D"), splitAroundCamera(listOf("A", "B", "C", "D")))
+    }
+
+    @Test
+    fun split_oddCount_putsTheExtraTabOnTheLeft() {
+        assertEquals(listOf("A", "B") to listOf("C"), splitAroundCamera(listOf("A", "B", "C")))
+        assertEquals(listOf("A") to emptyList<String>(), splitAroundCamera(listOf("A")))
+    }
+
+    @Test
+    fun split_noTabs_isEmpty() =
+        assertEquals(emptyList<String>() to emptyList<String>(), splitAroundCamera(emptyList<String>()))
 }
