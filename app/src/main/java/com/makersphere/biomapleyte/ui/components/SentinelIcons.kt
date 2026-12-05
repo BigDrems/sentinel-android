@@ -66,5 +66,6 @@ object SentinelIcons {
     val Download = lineIcon("download", "M12 3 V15 M7 10 L12 15 L17 10 M5 20 H19")
     val Lock = lineIcon("lock", "M7 11 H17 A2 2 0 0 1 19 13 V18 A2 2 0 0 1 17 20 H7 A2 2 0 0 1 5 18 V13 A2 2 0 0 1 7 11 Z", "M8 11 V8 A4 4 0 0 1 16 8 V11")
     val Moon = lineIcon("moon", "M20 14 A8 8 0 1 1 10 4 A6 6 0 0 0 20 14 Z")
+    val Trash = lineIcon("trash", "M4 7 H20 M9 7 V4 H15 V7", "M6 7 L7 20 H17 L18 7", "M10 11 V16 M14 11 V16")
     val Mountain = lineIcon("mountain", "M3 20 L9 8 L13 15 L16 11 L21 20 Z")
 }

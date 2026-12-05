@@ -37,7 +37,6 @@ import com.makersphere.biomapleyte.ui.screens.WelcomeScreen
 import com.makersphere.biomapleyte.ui.theme.CardWhite
 import com.makersphere.biomapleyte.ui.theme.Paper
 import com.makersphere.biomapleyte.ui.theme.SentinelTheme
-import com.makersphere.biomapleyte.data.SightingState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,10 +126,6 @@ fun SentinelApp() {
                 )
                 Route.FieldLog -> FieldLogScreen(
                     onBack = { nav.back() },
-                    onOpen = { s ->
-                        if (s.state == SightingState.Draft) nav.go(Route.Analysis(s.lowConfidence))
-                        else nav.go(Route.Detail(s.id))
-                    },
                     onCapture = { nav.go(Route.Capture) },
                 )
                 Route.Leaderboard -> LeaderboardScreen(

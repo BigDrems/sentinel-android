@@ -1,0 +1,37 @@
+package com.makersphere.biomapleyte.ui.screens
+
+import com.makersphere.biomapleyte.data.local.DraftObservation
+import com.makersphere.biomapleyte.data.local.DraftWithMedia
+import com.makersphere.biomapleyte.data.local.MissingField
+import com.makersphere.biomapleyte.data.local.canSubmit
+import com.makersphere.biomapleyte.data.local.missingForSubmit
+import kotlin.math.roundToInt
+
+// The words the Field Log shows for a Draft. Plain functions with no Android code,
+// so unit tests can check them on the computer.
+
+/** "Bird", or "No category yet". */
+fun categoryText(observation: DraftObservation): String =
+    observation.wildlifeCategory?.name ?: "No category yet"
+
+/**
+ * How exact the saved location is ("±8 m"), or "No location".
+ * Never shows the coordinates: they could point to a sensitive species.
+ */
+fun locationText(observation: DraftObservation): String {
+    if (observation.latitude == null || observation.longitude == null) return "No location"
+    val accuracy = observation.locationAccuracyM ?: return "Location saved"
+    return "±${accuracy.roundToInt()} m"
+}
+
+/** "Ready to submit", or what is missing: "Needs: category, location". */
+fun statusText(draft: DraftWithMedia): String {
+    if (canSubmit(draft)) return "Ready to submit"
+    return missingForSubmit(draft).joinToString(prefix = "Needs: ") { field ->
+        when (field) {
+            MissingField.Category -> "category"
+            MissingField.Location -> "location"
+            MissingField.Photo -> "photo"
+        }
+    }
+}

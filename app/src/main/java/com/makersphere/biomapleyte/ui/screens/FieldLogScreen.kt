@@ -1,0 +1,226 @@
+package com.makersphere.biomapleyte.ui.screens
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.makersphere.biomapleyte.data.local.DraftMedia
+import com.makersphere.biomapleyte.data.local.DraftWithMedia
+import com.makersphere.biomapleyte.data.local.canSubmit
+import com.makersphere.biomapleyte.ui.components.BackHeader
+import com.makersphere.biomapleyte.ui.components.Bantay
+import com.makersphere.biomapleyte.ui.components.ChunkyButton
+import com.makersphere.biomapleyte.ui.components.ChunkyCard
+import com.makersphere.biomapleyte.ui.components.CircleIconButton
+import com.makersphere.biomapleyte.ui.components.SentinelIcons
+import com.makersphere.biomapleyte.ui.components.Tag
+import com.makersphere.biomapleyte.ui.theme.Brown
+import com.makersphere.biomapleyte.ui.theme.CardWhite
+import com.makersphere.biomapleyte.ui.theme.DangerText
+import com.makersphere.biomapleyte.ui.theme.Ink
+import com.makersphere.biomapleyte.ui.theme.Muted
+import com.makersphere.biomapleyte.ui.theme.Paper
+import com.makersphere.biomapleyte.ui.theme.Tint
+
+/** The Drafts saved on this phone, newest first. */
+@Composable
+fun FieldLogScreen(
+    onBack: () -> Unit,
+    onCapture: () -> Unit,
+    viewModel: FieldLogViewModel = viewModel(factory = FieldLogViewModel.Factory),
+) {
+    // Listens to the Drafts only while this screen is visible, and redraws when they change.
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // The uuid of the Draft waiting for "Delete?" to be answered. Saveable = survives rotation.
+    var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Column(Modifier.fillMaxSize().background(Paper)) {
+        BackHeader("My field log", onBack)
+        when (val current = state) {
+            FieldLogUiState.Loading -> Unit // a split second; blank is calmer than a flash of "No drafts"
+            is FieldLogUiState.Loaded ->
+                if (current.drafts.isEmpty()) {
+                    EmptyDrafts(onCapture)
+                } else {
+                    LazyColumn(
+                        Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        // The key tells Compose which row is which Draft, so a delete
+                        // removes the right row instead of redrawing them all.
+                        items(current.drafts, key = { it.observation.uuid }) { draft ->
+                            DraftRow(
+                                draft = draft,
+                                cachedThumbnail = viewModel::cachedThumbnail,
+                                loadThumbnail = viewModel::thumbnail,
+                                onDelete = { pendingDelete = draft.observation.uuid },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+                    }
+                }
+        }
+    }
+
+    pendingDelete?.let { uuid ->
+        DeleteDraftDialog(
+            onConfirm = {
+                viewModel.delete(uuid)
+                pendingDelete = null
+            },
+            onDismiss = { pendingDelete = null },
+        )
+    }
+}
+
+@Composable
+private fun DraftRow(
+    draft: DraftWithMedia,
+    cachedThumbnail: (DraftMedia) -> ImageBitmap?,
+    loadThumbnail: suspend (DraftMedia) -> ImageBitmap?,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val observation = draft.observation
+    val category = categoryText(observation)
+    val context = LocalContext.current
+    // The phone's own date and time style (language, 12/24-hour), in its time zone.
+    val observed = DateUtils.formatDateTime(
+        context,
+        observation.observedAt.toEpochMilli(),
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH or DateUtils.FORMAT_SHOW_TIME,
+    )
+
+    // TODO: open the Draft editor when a row is tapped (next step). Until then the row
+    //  is not clickable, so screen readers don't announce a button that does nothing.
+    ChunkyCard(modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DraftThumbnail(draft.media.firstOrNull(), cachedThumbnail, loadThumbnail)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    category,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (observation.wildlifeCategory == null) Muted else Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(observed, style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text(locationText(observation), style = MaterialTheme.typography.bodySmall, color = Muted)
+                Box(Modifier.padding(top = 4.dp)) { StatusLabel(draft) }
+            }
+            CircleIconButton(
+                SentinelIcons.Trash,
+                description = "Delete draft: $category, $observed",
+                onClick = onDelete,
+                background = CardWhite,
+                tint = Brown,
+            )
+        }
+    }
+}
+
+/** The words carry the meaning; the color only helps. */
+@Composable
+private fun StatusLabel(draft: DraftWithMedia) {
+    val text = statusText(draft)
+    if (canSubmit(draft)) Tag(text, background = Brown, color = Paper) else Tag(text)
+}
+
+@Composable
+private fun DraftThumbnail(
+    media: DraftMedia?,
+    cachedThumbnail: (DraftMedia) -> ImageBitmap?,
+    loadThumbnail: suspend (DraftMedia) -> ImageBitmap?,
+) {
+    // Starts with the in-memory copy if there is one, then loads in the background.
+    val image by produceState(initialValue = media?.let(cachedThumbnail), media?.uuid) {
+        value = media?.let { loadThumbnail(it) }
+    }
+    Box(
+        Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Tint),
+        contentAlignment = Alignment.Center,
+    ) {
+        val loaded = image
+        if (loaded != null) {
+            // The row's text already describes the Draft, so the picture is skipped by screen readers.
+            Image(loaded, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        } else {
+            Icon(SentinelIcons.Camera, contentDescription = null, tint = Muted, modifier = Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun EmptyDrafts(onCapture: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp, horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Bantay(140.dp)
+        Text("No drafts yet", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Photos you take are saved here, even without signal.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Muted,
+            textAlign = TextAlign.Center,
+        )
+        ChunkyButton("Record a sighting", onClick = onCapture, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun DeleteDraftDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss, // back button or tapping outside = Cancel
+        title = { Text("Delete this draft?") },
+        text = { Text("Its photo will be removed from this phone. This can't be undone.") },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("Delete", color = DangerText, fontWeight = FontWeight.SemiBold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel", color = Ink) }
+        },
+        containerColor = CardWhite,
+        titleContentColor = Ink,
+        textContentColor = Muted,
+    )
+}

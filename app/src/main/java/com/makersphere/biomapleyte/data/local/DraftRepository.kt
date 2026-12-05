@@ -24,6 +24,9 @@ class DraftRepository(private val dao: DraftDao, private val filesDir: File) {
 
     suspend fun getDraft(uuid: String): DraftWithMedia? = dao.getDraft(uuid)
 
+    /** The photo file on this phone. The database stores only its path inside filesDir. */
+    fun fileOf(media: DraftMedia): File = File(filesDir, media.localPath)
+
     /** Makes a new Draft from one photo, and returns the Draft's uuid. */
     suspend fun createFromPhoto(photo: File, observedAt: Instant, location: LocationFix?): String {
         val now = Instant.now()
@@ -59,7 +62,7 @@ class DraftRepository(private val dao: DraftDao, private val filesDir: File) {
         dao.deleteObservation(uuid)
         withContext(Dispatchers.IO) {
             draft.media.forEach { media ->
-                val file = File(filesDir, media.localPath)
+                val file = fileOf(media)
                 if (file.exists() && !file.delete()) Log.w(TAG, "Could not delete the photo of media ${media.uuid}")
             }
         }

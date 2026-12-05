@@ -23,29 +23,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.makersphere.biomapleyte.data.SampleData
-import com.makersphere.biomapleyte.data.Sighting
-import com.makersphere.biomapleyte.data.SightingState
-import com.makersphere.biomapleyte.ui.components.Bantay
-import com.makersphere.biomapleyte.ui.components.BackHeader
-import com.makersphere.biomapleyte.ui.components.ChunkyButton
 import com.makersphere.biomapleyte.ui.components.ChunkyCard
-import com.makersphere.biomapleyte.ui.components.ChunkyStyle
 import com.makersphere.biomapleyte.ui.components.CircleIconButton
 import com.makersphere.biomapleyte.ui.components.SentinelIcons
-import com.makersphere.biomapleyte.ui.components.SightingRow
 import com.makersphere.biomapleyte.ui.components.WelcomeBrown
 import com.makersphere.biomapleyte.ui.theme.Brown
 import com.makersphere.biomapleyte.ui.theme.CardWhite
@@ -159,90 +145,5 @@ private fun MenuRow(icon: ImageVector, title: String, trailing: String, onClick:
         Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         if (trailing.isNotEmpty()) Text(trailing, style = MaterialTheme.typography.bodySmall, color = Muted)
         Icon(SentinelIcons.Chevron, contentDescription = null, tint = Muted, modifier = Modifier.size(16.dp))
-    }
-}
-
-// ---------------- Field log ----------------
-
-@Composable
-fun FieldLogScreen(onBack: () -> Unit, onOpen: (Sighting) -> Unit, onCapture: () -> Unit) {
-    // A changeable copy of the sample list, so "Sync now" can update it
-    val log = remember { mutableStateListOf<Sighting>().apply { addAll(SampleData.myLog) } }
-    var filter by remember { mutableStateOf("All") }
-
-    val shown = log.filter {
-        when (filter) {
-            "Drafts" -> it.state == SightingState.Draft
-            "Waiting" -> it.state == SightingState.Waiting
-            "Published" -> it.state == SightingState.Verified || it.state == SightingState.NeedsId
-            else -> true
-        }
-    }
-    val waiting = log.count { it.state == SightingState.Waiting }
-
-    Column(Modifier.fillMaxSize().background(Paper)) {
-        BackHeader("My field log", onBack)
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            listOf("All", "Drafts", "Waiting", "Published").forEach { f ->
-                FilterChipChunky(f, selected = filter == f) { filter = f }
-            }
-        }
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (waiting > 0 && (filter == "All" || filter == "Waiting")) {
-                ChunkyCard(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(SentinelIcons.Cloud, contentDescription = null, tint = Brown, modifier = Modifier.size(22.dp))
-                        Text(
-                            "$waiting sighting waiting. It uploads by itself when you're back online.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Ink,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ChunkyButton(
-                            "Sync now",
-                            onClick = {
-                                // replace each Waiting item with a Verified copy
-                                for (i in log.indices) {
-                                    if (log[i].state == SightingState.Waiting) log[i] = log[i].copy(state = SightingState.Verified)
-                                }
-                            },
-                            height = 36.dp,
-                            modifier = Modifier.size(width = 112.dp, height = 40.dp),
-                        )
-                    }
-                }
-            }
-
-            if (shown.isEmpty()) {
-                EmptyLog(onCapture)
-            } else {
-                shown.forEach { s -> SightingRow(s, onClick = { onOpen(s) }) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyLog(onCapture: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Bantay(140.dp)
-        Text("Nothing here yet", style = MaterialTheme.typography.titleMedium)
-        Text(
-            "Your sightings will show up here. Even a common bird helps map where wildlife lives.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Muted,
-            textAlign = TextAlign.Center,
-        )
-        ChunkyButton("Record a sighting", onClick = onCapture, modifier = Modifier.fillMaxWidth())
     }
 }
