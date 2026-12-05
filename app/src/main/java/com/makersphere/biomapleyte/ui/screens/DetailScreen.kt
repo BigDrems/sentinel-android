@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.makersphere.biomapleyte.data.SampleData
+import com.makersphere.biomapleyte.config.FeatureFlags
 import com.makersphere.biomapleyte.data.SightingState
 import com.makersphere.biomapleyte.ui.components.Avatar
 import com.makersphere.biomapleyte.ui.components.BottomActionBar
@@ -103,13 +104,15 @@ fun DetailScreen(sightingId: String, onBack: () -> Unit, onOpenSpecies: (String)
                     Avatar(s.initials, background = Brown)
                     Column {
                         Text("Recorded by ${s.observer}", style = MaterialTheme.typography.titleSmall)
-                        val confirms = s.confirmations + if (agreed) 1 else 0
-                        Text(
-                            if (s.state == SightingState.NeedsId && confirms == 0) "Waiting for the community to help identify"
-                            else "ID confirmed by $confirms community members",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Muted,
-                        )
+                        if (FeatureFlags.COMMUNITY_ENABLED) {
+                            val confirms = s.confirmations + if (agreed) 1 else 0
+                            Text(
+                                if (s.state == SightingState.NeedsId && confirms == 0) "Waiting for the community to help identify"
+                                else "ID confirmed by $confirms community members",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted,
+                            )
+                        }
                     }
                 }
 
@@ -120,7 +123,8 @@ fun DetailScreen(sightingId: String, onBack: () -> Unit, onOpenSpecies: (String)
                 }
             }
         }
-        BottomActionBar {
+        // Identifying other people's sightings is Reviewer work on Web (see FeatureFlags).
+        if (FeatureFlags.COMMUNITY_ENABLED) BottomActionBar {
             ChunkyButton("Suggest other ID", onClick = {}, style = ChunkyStyle.Outline, modifier = Modifier.weight(1f))
             ChunkyButton(
                 if (agreed) "You agreed" else "Agree with ID",

@@ -3,6 +3,7 @@ package com.makersphere.biomapleyte.navigation
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
+import com.makersphere.biomapleyte.config.FeatureFlags
 import java.io.Serializable
 
 // Every page in the app. "data object" = a page with no extra info.
@@ -29,24 +30,38 @@ sealed interface Route : Serializable {
     data object Leaderboard : Route
 }
 
-val TabRoutes: List<Route> = listOf(Route.Map, Route.Feed, Route.Guide, Route.Profile)
+/** False for pages that are switched off (see FeatureFlags). The Navigator never opens them. */
+val Route.isEnabled: Boolean
+    get() = when (this) {
+        Route.Feed, Route.Leaderboard -> FeatureFlags.COMMUNITY_ENABLED
+        else -> true
+    }
+
+/** The tabs in the bottom bar, without switched-off ones. */
+val TabRoutes: List<Route> = listOf(Route.Map, Route.Feed, Route.Guide, Route.Profile).filter { it.isEnabled }
 
 /**
  * A simple "back stack": a list of pages, newest last.
  * go()    = open a page on top
  * back()  = close the top page
  * reset() = jump to a tab and forget everything else
+ *
+ * Switched-off pages (Route.isEnabled == false) are never added, so neither a button nor
+ * the back gesture can land on one.
  */
 class Navigator(initial: List<Route>) {
     constructor(start: Route) : this(listOf(start))
 
-    val stack = mutableStateListOf<Route>().apply { addAll(initial) }
+    val stack = mutableStateListOf<Route>().apply {
+        addAll(initial.filter { it.isEnabled })
+        if (isEmpty()) add(Route.Welcome) // only if every saved page was switched off
+    }
 
     val current: Route
         get() = stack[stack.lastIndex]
 
     fun go(route: Route) {
-        stack.add(route)
+        if (route.isEnabled) stack.add(route)
     }
 
     fun back() {
@@ -54,6 +69,7 @@ class Navigator(initial: List<Route>) {
     }
 
     fun reset(route: Route) {
+        if (!route.isEnabled) return
         stack.clear()
         stack.add(route)
     }

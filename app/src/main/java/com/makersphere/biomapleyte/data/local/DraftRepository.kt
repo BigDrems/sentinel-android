@@ -22,6 +22,9 @@ class DraftRepository(private val dao: DraftDao, private val filesDir: File) {
     /** All Drafts, newest first. Sends a new list whenever something changes. */
     val drafts: Flow<List<DraftWithMedia>> = dao.observeDrafts()
 
+    /** How many Drafts there are, updated by itself. Counts in the database, without loading them. */
+    val draftCount: Flow<Int> = dao.observeCount()
+
     suspend fun getDraft(uuid: String): DraftWithMedia? = dao.getDraft(uuid)
 
     /** The photo file on this phone. The database stores only its path inside filesDir. */

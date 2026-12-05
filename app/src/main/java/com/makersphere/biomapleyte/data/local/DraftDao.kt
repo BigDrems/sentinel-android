@@ -23,6 +23,10 @@ interface DraftDao {
         upsertMedia(media)
     }
 
+    /** How many Drafts there are. Sends a new number whenever the table changes. */
+    @Query("SELECT COUNT(*) FROM observation")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT EXISTS(SELECT 1 FROM observation WHERE uuid = :uuid)")
     suspend fun exists(uuid: String): Boolean
 

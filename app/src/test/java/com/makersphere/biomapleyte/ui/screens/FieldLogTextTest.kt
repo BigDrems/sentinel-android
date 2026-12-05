@@ -104,6 +104,15 @@ class FieldLogTextTest {
         }
     }
 
+    // ---- Profile draft count ----
+
+    @Test
+    fun draftCount_text() {
+        assertEquals("No drafts yet", draftCountText(0))
+        assertEquals("1 draft", draftCountText(1))
+        assertEquals("3 drafts", draftCountText(3))
+    }
+
     // ---- Category line ----
 
     @Test

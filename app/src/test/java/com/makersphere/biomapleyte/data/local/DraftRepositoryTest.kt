@@ -187,4 +187,14 @@ class DraftRepositoryTest {
 
         assertFalse(text.contains("10.5") || text.contains("124.5") || text.contains("secret cave"))
     }
+
+    @Test
+    fun draftCount_followsCapturesAndDeletes() = runBlocking {
+        assertEquals(0, repository.draftCount.first())
+        val a = repository.createFromPhoto(newPhoto("a"), observedAt, fix)
+        repository.createFromPhoto(newPhoto("b"), observedAt, fix)
+        assertEquals(2, repository.draftCount.first())
+        repository.delete(a)
+        assertEquals(1, repository.draftCount.first())
+    }
 }

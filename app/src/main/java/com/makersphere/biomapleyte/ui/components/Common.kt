@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.makersphere.biomapleyte.config.FeatureFlags
 import com.makersphere.biomapleyte.data.SampleData
 import com.makersphere.biomapleyte.data.Sighting
 import com.makersphere.biomapleyte.data.SightingState
@@ -330,23 +331,35 @@ fun SentinelBottomBar(current: Route, onTab: (Route) -> Unit, onCapture: () -> U
             modifier = Modifier.fillMaxWidth().height(68.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TabItem(SentinelIcons.Map, "Map", current == Route.Map) { onTab(Route.Map) }
-            TabItem(SentinelIcons.Feed, "Feed", current == Route.Feed) { onTab(Route.Feed) }
+            // The camera button always stays in the exact middle: each side of it adds up to weight 2.
+            if (FeatureFlags.COMMUNITY_ENABLED) {
+                TabItem(SentinelIcons.Map, "Map", current == Route.Map) { onTab(Route.Map) }
+                TabItem(SentinelIcons.Feed, "Feed", current == Route.Feed) { onTab(Route.Feed) }
+            } else {
+                // Feed is hidden, so Guide moves to the left of the camera...
+                TabItem(SentinelIcons.Map, "Map", current == Route.Map) { onTab(Route.Map) }
+                TabItem(SentinelIcons.Guide, "Guide", current == Route.Guide) { onTab(Route.Guide) }
+            }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 CaptureButton(onCapture)
             }
-            TabItem(SentinelIcons.Guide, "Guide", current == Route.Guide) { onTab(Route.Guide) }
-            TabItem(SentinelIcons.Profile, "Profile", current == Route.Profile) { onTab(Route.Profile) }
+            if (FeatureFlags.COMMUNITY_ENABLED) {
+                TabItem(SentinelIcons.Guide, "Guide", current == Route.Guide) { onTab(Route.Guide) }
+                TabItem(SentinelIcons.Profile, "Profile", current == Route.Profile) { onTab(Route.Profile) }
+            } else {
+                // ...and Profile fills the right half on its own (weight 2), centered in it.
+                TabItem(SentinelIcons.Profile, "Profile", current == Route.Profile, weight = 2f) { onTab(Route.Profile) }
+            }
         }
     }
 }
 
 @Composable
-private fun RowScope.TabItem(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.TabItem(icon: ImageVector, label: String, selected: Boolean, weight: Float = 1f, onClick: () -> Unit) {
     val color = if (selected) Brown else Muted
     Column(
         modifier = Modifier
-            .weight(1f)
+            .weight(weight)
             .clickable(role = Role.Tab, onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import com.makersphere.biomapleyte.config.FeatureFlags
 import com.makersphere.biomapleyte.navigation.Navigator
 import com.makersphere.biomapleyte.navigation.Route
 import com.makersphere.biomapleyte.navigation.TabRoutes
@@ -87,7 +88,8 @@ fun SentinelApp() {
                     onLoggedIn = { nav.reset(Route.Map) },
                 )
                 Route.Map -> MapScreen(onOpenSighting = { id -> nav.go(Route.Detail(id)) })
-                Route.Feed -> FeedScreen(
+                // Unreachable while community is off: the Navigator never opens it.
+                Route.Feed -> if (FeatureFlags.COMMUNITY_ENABLED) FeedScreen(
                     onOpenSighting = { id -> nav.go(Route.Detail(id)) },
                     onLeaderboard = { nav.go(Route.Leaderboard) },
                 )
@@ -112,7 +114,7 @@ fun SentinelApp() {
                         nav.reset(Route.Profile)
                         nav.go(Route.FieldLog)
                     },
-                    onAskCommunity = { nav.reset(Route.Feed) },
+                    onAskCommunity = { nav.reset(Route.Feed) }, // hidden, and ignored, while community is off
                     onRetake = { nav.back() },
                 )
                 is Route.Detail -> DetailScreen(
@@ -135,7 +137,8 @@ fun SentinelApp() {
                     draftUuid = current.draftUuid,
                     onClose = { nav.back() },
                 )
-                Route.Leaderboard -> LeaderboardScreen(
+                // Unreachable while community is off: the Navigator never opens it.
+                Route.Leaderboard -> if (FeatureFlags.COMMUNITY_ENABLED) LeaderboardScreen(
                     onBack = { nav.back() },
                     onGoSpot = { nav.go(Route.Capture) },
                 )

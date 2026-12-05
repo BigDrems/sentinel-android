@@ -23,12 +23,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.makersphere.biomapleyte.config.FeatureFlags
 import com.makersphere.biomapleyte.ui.components.ChunkyCard
 import com.makersphere.biomapleyte.ui.components.CircleIconButton
 import com.makersphere.biomapleyte.ui.components.SentinelIcons
@@ -43,7 +47,13 @@ import com.makersphere.biomapleyte.ui.theme.Paper
 import com.makersphere.biomapleyte.ui.theme.Tint
 
 @Composable
-fun ProfileScreen(onFieldLog: () -> Unit, onLeaderboard: () -> Unit, onLogOut: () -> Unit) {
+fun ProfileScreen(
+    onFieldLog: () -> Unit,
+    onLeaderboard: () -> Unit,
+    onLogOut: () -> Unit,
+    viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory),
+) {
+    val draftCount by viewModel.draftCount.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         // Brown header
         Column(
@@ -92,9 +102,12 @@ fun ProfileScreen(onFieldLog: () -> Unit, onLeaderboard: () -> Unit, onLogOut: (
             }
             ChunkyCard(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Column {
-                    MenuRow(SentinelIcons.Trophy, "Weekly league", "#4 · Tarsier", onLeaderboard)
-                    HorizontalDivider(color = Tint)
-                    MenuRow(SentinelIcons.Log, "My field log", "2 drafts", onFieldLog)
+                    if (FeatureFlags.COMMUNITY_ENABLED) {
+                        MenuRow(SentinelIcons.Trophy, "Weekly league", "#4 · Tarsier", onLeaderboard)
+                        HorizontalDivider(color = Tint)
+                    }
+                    // Blank for the split second before the database answers.
+                    MenuRow(SentinelIcons.Log, "My field log", draftCount?.let(::draftCountText).orEmpty(), onFieldLog)
                     HorizontalDivider(color = Tint)
                     MenuRow(SentinelIcons.Bookmark, "Saved species", "", {})
                     HorizontalDivider(color = Tint)

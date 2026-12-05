@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.makersphere.biomapleyte.config.FeatureFlags
 import com.makersphere.biomapleyte.location.hasAnyLocation
 import com.makersphere.biomapleyte.ui.components.BantaySays
 import com.makersphere.biomapleyte.ui.components.Bantay
@@ -462,8 +463,9 @@ fun AnalysisScreen(
     } else {
         listOf(Guess("Philippine Warty Pig", "Sus philippensis", 87), Guess("Domestic pig (feral)", "Sus scrofa", 9))
     }
-    // index of the chosen answer; the last option is "Not sure / Needs ID"
-    var choice by remember { mutableIntStateOf(if (lowConfidence) guesses.size else 0) }
+    // index of the chosen answer; the last option is "Not sure / Needs ID" (community only)
+    val community = FeatureFlags.COMMUNITY_ENABLED
+    var choice by remember { mutableIntStateOf(if (lowConfidence && community) guesses.size else 0) }
     var count by remember { mutableStateOf("2") }
     var notes by remember { mutableStateOf("") }
     var hideLocation by remember { mutableStateOf(true) }
@@ -472,7 +474,7 @@ fun AnalysisScreen(
         header = { BackHeader("New sighting", onBack) },
         bottomBar = {
             ChunkyButton("Save draft", onClick = onSaveDraft, style = ChunkyStyle.Outline, modifier = Modifier.width(140.dp))
-            if (lowConfidence || choice == guesses.size) {
+            if (community && (lowConfidence || choice == guesses.size)) {
                 ChunkyButton("Ask the community", onClick = onAskCommunity, modifier = Modifier.weight(1f))
             } else {
                 ChunkyButton("Submit sighting", onClick = onSubmit, modifier = Modifier.weight(1f))
@@ -503,10 +505,12 @@ fun AnalysisScreen(
         guesses.forEachIndexed { i, g ->
             GuessOption(g, selected = choice == i) { choice = i }
         }
-        ChoiceCard(selected = choice == guesses.size, onClick = { choice = guesses.size }) {
-            Column {
-                Text("Not sure — post as \"Needs ID\"", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Text("Experts in the community will help name it", style = MaterialTheme.typography.bodySmall, color = Muted)
+        if (community) {
+            ChoiceCard(selected = choice == guesses.size, onClick = { choice = guesses.size }) {
+                Column {
+                    Text("Not sure — post as \"Needs ID\"", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Experts in the community will help name it", style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
             }
         }
 
