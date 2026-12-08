@@ -16,3 +16,10 @@ local.properties
 
 .idea/
 .kotlin/
+
+# Signing material: never commit keys, certificates, or their passwords.
+*.jks
+*.keystore
+*.p12
+keystore.properties
+/app/upload_certificate.pem
