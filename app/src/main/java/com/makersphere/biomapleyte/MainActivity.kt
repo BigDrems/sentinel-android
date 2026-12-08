@@ -82,13 +82,13 @@ fun SentinelApp() {
             // "when" picks which screen to draw for the current page
             when (current) {
                 Route.Welcome -> WelcomeScreen(
-                    onGetStarted = { nav.go(Route.Login) },
+                    // No account needed to capture Drafts on this phone. This is not a
+                    // signed-in state: Profile says "Not signed in" and nothing syncs.
+                    onGetStarted = { nav.reset(HomeRoute) },
                     onHaveAccount = { nav.go(Route.Login) },
                 )
-                Route.Login -> LoginScreen(
-                    onBack = { nav.back() },
-                    onLoggedIn = { nav.reset(HomeRoute) },
-                )
+                // Sign-in is shown but disabled until the API has sign-in routes.
+                Route.Login -> LoginScreen(onBack = { nav.back() })
                 // Map, Guide, Detail and Species are unreachable while Explore is off.
                 Route.Map -> if (FeatureFlags.EXPLORE_ENABLED) MapScreen(onOpenSighting = { id -> nav.go(Route.Detail(id)) })
                 // Unreachable while community is off: the Navigator never opens it.
@@ -99,9 +99,7 @@ fun SentinelApp() {
                 Route.Guide -> if (FeatureFlags.EXPLORE_ENABLED) GuideScreen(onOpenSpecies = { id -> nav.go(Route.SpeciesPage(id)) })
                 Route.Profile -> ProfileScreen(
                     onFieldLog = { nav.reset(Route.FieldLog) }, // switches to the My Observations tab
-                    onLeaderboard = { nav.go(Route.Leaderboard) },
                     onPrivacyNotice = { nav.go(Route.PrivacyNotice) },
-                    onLogOut = { nav.reset(Route.Welcome) },
                 )
                 Route.Capture -> CaptureScreen(
                     onClose = { nav.back() },

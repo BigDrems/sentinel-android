@@ -35,6 +35,10 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        // Robolectric needs the merged manifest to open the empty activity Compose UI tests draw in.
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 // Room writes a description of each database version here. Commit it: migrations need it later.
@@ -60,6 +64,9 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    // Compose UI tests that run on the computer through Robolectric (no phone needed).
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
