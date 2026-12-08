@@ -16,8 +16,10 @@ import com.makersphere.biomapleyte.location.LocationFix
 import com.makersphere.biomapleyte.location.LocationReader
 import com.makersphere.biomapleyte.ui.images.decodeSampledPhoto
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,8 +35,11 @@ private const val PREVIEW_PX = 720
 /** Why "Use my current location" didn't work. */
 enum class LocationProblem { NoPermission, NotFound }
 
-/** A one-time note for the user, shown as a snackbar. */
-enum class EditorMessage { Saved, SaveFailed, LocationUpdated }
+/**
+ * A one-time note for the user, shown as a snackbar. SavedOnPhone confirms the automatic save
+ * right after a capture; Saved confirms the Save button.
+ */
+enum class EditorMessage { SavedOnPhone, Saved, SaveFailed, LocationUpdated }
 
 /** Everything the Draft editor shows. */
 sealed interface EditorUiState {
@@ -42,6 +47,9 @@ sealed interface EditorUiState {
 
     /** The Draft isn't in the database (deleted, for example). */
     data object NotFound : EditorUiState
+
+    /** The database couldn't be read. The Draft may well still be there; "Try again" reads again. */
+    data object LoadFailed : EditorUiState
 
     data class Editing(
         val saved: DraftObservation, // the Draft as it is in the database
@@ -63,11 +71,14 @@ sealed interface EditorUiState {
 /**
  * Holds the Draft editor's form. It lives in the Activity's ViewModel store, so it keeps the
  * typed text when the phone rotates; [open] starts it fresh each time the editor is opened.
+ *
+ * @param scope what [viewModelScope] runs on: the main thread in the app, the test's own in tests.
  */
 class EditDraftViewModel(
     private val repository: DraftRepository,
     private val readLocation: suspend () -> LocationFix?,
-) : ViewModel() {
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+) : ViewModel(scope) {
 
     private val _uiState = MutableStateFlow<EditorUiState>(EditorUiState.Loading)
     val uiState: StateFlow<EditorUiState> = _uiState.asStateFlow()
@@ -89,8 +100,16 @@ class EditDraftViewModel(
     private var loadJob: Job? = null
     private var locationJob: Job? = null
 
-    /** Called by the screen. Loads the Draft, unless this is the same opening (a rotation). */
-    fun open(draftUuid: String, sessionId: String) {
+    // What the current opening asked for, so "Try again" after LoadFailed loads the same Draft.
+    private var openedUuid: String? = null
+    private var announceSaved = false
+
+    /**
+     * Called by the screen. Loads the Draft, unless this is the same opening (a rotation).
+     * [justSaved]: the Draft was saved by the camera a moment ago, so say "Draft saved on this
+     * phone" once. A rotation keeps the same session, so the message isn't repeated.
+     */
+    fun open(draftUuid: String, sessionId: String, justSaved: Boolean = false) {
         if (sessionId == session) return
         loadJob?.cancel()
         locationJob?.cancel()
@@ -98,6 +117,21 @@ class EditDraftViewModel(
         _uiState.value = EditorUiState.Loading
         _photo.value = null
         session = sessionId
+        openedUuid = draftUuid
+        announceSaved = justSaved
+        load(draftUuid)
+    }
+
+    /** "Try again" after LoadFailed. */
+    fun retryLoad() {
+        val uuid = openedUuid ?: return
+        if (_uiState.value != EditorUiState.LoadFailed) return
+        _uiState.value = EditorUiState.Loading
+        load(uuid)
+    }
+
+    private fun load(draftUuid: String) {
+        loadJob?.cancel()
         loadJob = viewModelScope.launch {
             val draft = try {
                 repository.getDraft(draftUuid) // Room runs this off the main thread
@@ -105,14 +139,17 @@ class EditDraftViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Could not load a draft", e)
-                null
+                _uiState.value = EditorUiState.LoadFailed // not NotFound: the Draft may still be there
+                return@launch
             }
             if (draft == null) {
                 _uiState.value = EditorUiState.NotFound
                 return@launch
             }
             val form = DraftForm.from(draft.observation)
-            _uiState.value = EditorUiState.Editing(draft.observation, draft.media, form, savedForm = form)
+            val message = if (announceSaved) EditorMessage.SavedOnPhone else null
+            announceSaved = false // once per opening
+            _uiState.value = EditorUiState.Editing(draft.observation, draft.media, form, savedForm = form, message = message)
             draft.media.firstOrNull()?.let { media ->
                 _photo.value = withContext(Dispatchers.IO) { decodeSampledPhoto(repository.fileOf(media), PREVIEW_PX) }
             }

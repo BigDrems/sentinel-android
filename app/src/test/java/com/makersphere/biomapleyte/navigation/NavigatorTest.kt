@@ -92,4 +92,16 @@ class NavigatorTest {
     @Test
     fun split_noTabs_isEmpty() =
         assertEquals(emptyList<String>() to emptyList<String>(), splitAroundCamera(emptyList<String>()))
+
+    @Test
+    fun aDraftOpenedAfterCapture_isMarkedJustSaved_butNotOneOpenedFromTheList() {
+        val nav = Navigator(Route.FieldLog)
+        nav.go(Route.DraftEditor("from-list"))
+        assertEquals(Route.DraftEditor("from-list", justSaved = false), nav.current)
+
+        nav.back()
+        nav.go(Route.Capture)
+        nav.openNewDraft("captured")
+        assertEquals(Route.DraftEditor("captured", justSaved = true), nav.current)
+    }
 }

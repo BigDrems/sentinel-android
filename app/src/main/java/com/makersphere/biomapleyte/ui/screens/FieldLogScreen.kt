@@ -22,12 +22,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +58,8 @@ import com.makersphere.biomapleyte.ui.components.Bantay
 import com.makersphere.biomapleyte.ui.components.ChunkyButton
 import com.makersphere.biomapleyte.ui.components.ChunkyCard
 import com.makersphere.biomapleyte.ui.components.CircleIconButton
+import com.makersphere.biomapleyte.ui.components.DelayedLoadingIndicator
+import com.makersphere.biomapleyte.ui.components.LoadProblem
 import com.makersphere.biomapleyte.ui.components.SentinelIcons
 import com.makersphere.biomapleyte.ui.components.Tag
 import com.makersphere.biomapleyte.ui.theme.Brown
@@ -71,48 +80,102 @@ fun FieldLogScreen(
 ) {
     // Listens to the Drafts only while this screen is visible, and redraws when they change.
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
 
+    FieldLogContent(
+        state = state,
+        message = message,
+        onCapture = onCapture,
+        onOpenDraft = onOpenDraft,
+        onDelete = viewModel::delete,
+        onRetry = viewModel::retry,
+        onMessageShown = viewModel::onMessageShown,
+        cachedThumbnail = viewModel::cachedThumbnail,
+        loadThumbnail = viewModel::thumbnail,
+    )
+}
+
+/** Text of the snackbar after a failed delete. */
+const val DELETE_FAILED_TEXT = "Draft not deleted. Try again."
+
+/**
+ * The My Observations page for a given state, without a ViewModel, so tests can draw each
+ * state: Loading (a spinner after a moment), empty, the list, or Failed with "Try again".
+ */
+@Composable
+internal fun FieldLogContent(
+    state: FieldLogUiState,
+    message: FieldLogMessage?,
+    onCapture: () -> Unit,
+    onOpenDraft: (uuid: String) -> Unit,
+    onDelete: (uuid: String) -> Unit,
+    onRetry: () -> Unit,
+    onMessageShown: () -> Unit,
+    cachedThumbnail: (DraftMedia) -> ImageBitmap?,
+    loadThumbnail: suspend (DraftMedia) -> ImageBitmap?,
+) {
     // The uuid of the Draft waiting for "Delete?" to be answered. Saveable = survives rotation.
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize().background(Paper)) {
-        Text(
-            "My Observations",
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
-        )
-        when (val current = state) {
-            FieldLogUiState.Loading -> Unit // a split second; blank is calmer than a flash of "No drafts"
-            is FieldLogUiState.Loaded ->
-                if (current.drafts.isEmpty()) {
-                    EmptyDrafts(onCapture)
-                } else {
-                    LazyColumn(
-                        Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        // The key tells Compose which row is which Draft, so a delete
-                        // removes the right row instead of redrawing them all.
-                        items(current.drafts, key = { it.observation.uuid }) { draft ->
-                            DraftRow(
-                                draft = draft,
-                                cachedThumbnail = viewModel::cachedThumbnail,
-                                loadThumbnail = viewModel::thumbnail,
-                                onOpen = { onOpenDraft(draft.observation.uuid) },
-                                onDelete = { pendingDelete = draft.observation.uuid },
-                                modifier = Modifier.animateItem(),
-                            )
+    // A failed delete: say so, and offer to try the same Draft again. Screen readers read snackbars.
+    val snackbar = remember { SnackbarHostState() }
+    val retryDelete by rememberUpdatedState(onDelete)
+    val messageShown by rememberUpdatedState(onMessageShown)
+    LaunchedEffect(message) {
+        val failed = message as? FieldLogMessage.DeleteFailed ?: return@LaunchedEffect
+        val result = snackbar.showSnackbar(DELETE_FAILED_TEXT, actionLabel = "Retry")
+        messageShown()
+        if (result == SnackbarResult.ActionPerformed) retryDelete(failed.uuid)
+    }
+
+    Box(Modifier.fillMaxSize().background(Paper)) {
+        Column(Modifier.fillMaxSize()) {
+            Text(
+                "My Observations",
+                style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+            )
+            when (state) {
+                FieldLogUiState.Loading -> DelayedLoadingIndicator("Loading your drafts")
+                FieldLogUiState.Failed -> LoadProblem(
+                    title = "Couldn't load your drafts",
+                    message = "Your drafts and photos are still on this phone. Try again, or restart the app.",
+                    onRetry = onRetry,
+                )
+                is FieldLogUiState.Loaded ->
+                    if (state.drafts.isEmpty()) {
+                        EmptyDrafts(onCapture)
+                    } else {
+                        LazyColumn(
+                            Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            // The key tells Compose which row is which Draft, so a delete
+                            // removes the right row instead of redrawing them all.
+                            items(state.drafts, key = { it.observation.uuid }) { draft ->
+                                DraftRow(
+                                    draft = draft,
+                                    cachedThumbnail = cachedThumbnail,
+                                    loadThumbnail = loadThumbnail,
+                                    onOpen = { onOpenDraft(draft.observation.uuid) },
+                                    onDelete = { pendingDelete = draft.observation.uuid },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
                         }
                     }
-                }
+            }
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp)) { data ->
+            Snackbar(data, containerColor = Brown, contentColor = Paper, actionColor = Paper)
         }
     }
 
     pendingDelete?.let { uuid ->
         DeleteDraftDialog(
             onConfirm = {
-                viewModel.delete(uuid)
+                onDelete(uuid)
                 pendingDelete = null
             },
             onDismiss = { pendingDelete = null },

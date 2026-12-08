@@ -77,6 +77,8 @@ import com.makersphere.biomapleyte.ui.components.BottomActionBar
 import com.makersphere.biomapleyte.ui.components.ChunkyButton
 import com.makersphere.biomapleyte.ui.components.ChunkyCard
 import com.makersphere.biomapleyte.ui.components.ChunkyStyle
+import com.makersphere.biomapleyte.ui.components.DelayedLoadingIndicator
+import com.makersphere.biomapleyte.ui.components.LoadProblem
 import com.makersphere.biomapleyte.ui.components.SentinelIcons
 import com.makersphere.biomapleyte.ui.theme.Brown
 import com.makersphere.biomapleyte.ui.theme.CardWhite
@@ -96,17 +98,24 @@ private val LocationPermissions = arrayOf(
 
 private const val NAME_HELP = "Your guess. A Reviewer confirms the species."
 
-/** Edits one local Draft. Saving keeps the same uuid, so it updates the Draft instead of adding one. */
+/** Shown once when the editor opens right after a capture: the Draft is already stored. */
+const val DRAFT_SAVED_ON_PHONE_TEXT = "Draft saved on this phone"
+
+/**
+ * Edits one local Draft. Saving keeps the same uuid, so it updates the Draft instead of adding one.
+ * [justSaved]: opened by the camera right after it saved this Draft; confirms that once.
+ */
 @Composable
 fun DraftEditorScreen(
     draftUuid: String,
     onClose: () -> Unit,
+    justSaved: Boolean = false,
     viewModel: EditDraftViewModel = viewModel(key = "draft-editor", factory = EditDraftViewModel.Factory),
 ) {
     // A new id each time the editor opens; the same id after a rotation (rememberSaveable).
     // The ViewModel uses it to tell "opened again" (load fresh) from "rotated" (keep the typing).
     val session = rememberSaveable { UUID.randomUUID().toString() }
-    LaunchedEffect(draftUuid, session) { viewModel.open(draftUuid, session) }
+    LaunchedEffect(draftUuid, session) { viewModel.open(draftUuid, session, justSaved) }
 
     val openSession by viewModel.openSession.collectAsStateWithLifecycle()
     val loadedState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -128,6 +137,7 @@ fun DraftEditorScreen(
         if (message == null) return@LaunchedEffect
         snackbar.showSnackbar(
             when (message) {
+                EditorMessage.SavedOnPhone -> DRAFT_SAVED_ON_PHONE_TEXT
                 EditorMessage.Saved -> "Draft saved"
                 EditorMessage.SaveFailed -> "Couldn't save the draft. Try again."
                 EditorMessage.LocationUpdated -> "Location updated. Save to keep it."
@@ -140,8 +150,16 @@ fun DraftEditorScreen(
         Column(Modifier.fillMaxSize()) {
             BackHeader("Edit draft", onBack = leave)
             when (state) {
-                EditorUiState.Loading -> Box(Modifier.weight(1f)) // a split second
+                EditorUiState.Loading -> DelayedLoadingIndicator("Loading draft", Modifier.weight(1f))
                 EditorUiState.NotFound -> DraftGone(onClose, Modifier.weight(1f))
+                EditorUiState.LoadFailed -> LoadProblem(
+                    title = "Couldn't open this draft",
+                    message = "It is still saved on this phone. Try again, or go back to My Observations.",
+                    onRetry = viewModel::retryLoad,
+                    secondaryLabel = "Back to My Observations",
+                    onSecondary = onClose,
+                    modifier = Modifier.weight(1f),
+                )
                 is EditorUiState.Editing -> {
                     EditorForm(state, photo, viewModel, Modifier.weight(1f))
                     BottomActionBar {

@@ -25,8 +25,11 @@ sealed interface Route : Serializable {
     data class SpeciesPage(val speciesId: String) : Route
     data object FieldLog : Route
 
-    /** Edits one local Draft. Carries only its uuid; the editor loads the rest from the database. */
-    data class DraftEditor(val draftUuid: String) : Route
+    /**
+     * Edits one local Draft. Carries only its uuid; the editor loads the rest from the database.
+     * [justSaved]: the camera saved it a moment ago, so the editor confirms "Draft saved on this phone".
+     */
+    data class DraftEditor(val draftUuid: String, val justSaved: Boolean = false) : Route
     data object Leaderboard : Route
 
     /** Placeholder until the app shows the server's current Privacy Notice. */
@@ -96,7 +99,7 @@ class Navigator(initial: List<Route>) {
      * After a capture: the camera page becomes the new Draft's editor. Back from the editor
      * returns to where the camera was opened from, not to a camera that is already closed.
      */
-    fun openNewDraft(draftUuid: String) = replaceTop(Route.DraftEditor(draftUuid))
+    fun openNewDraft(draftUuid: String) = replaceTop(Route.DraftEditor(draftUuid, justSaved = true))
 
     fun reset(route: Route) {
         if (!route.isEnabled) return

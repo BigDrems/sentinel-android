@@ -140,6 +140,7 @@ fun SentinelApp() {
                 is Route.DraftEditor -> DraftEditorScreen(
                     draftUuid = current.draftUuid,
                     onClose = { nav.back() },
+                    justSaved = current.justSaved,
                 )
                 Route.PrivacyNotice -> PrivacyNoticeScreen(onBack = { nav.back() })
                 // Unreachable while community is off: the Navigator never opens it.

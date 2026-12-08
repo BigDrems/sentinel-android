@@ -39,11 +39,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -110,11 +113,16 @@ private val LocationPermissions = arrayOf(
 fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: (draftUuid: String) -> Unit) {
     val context = LocalContext.current
     var hasPermission by remember { mutableStateOf(hasCameraPermission(context)) }
+    // Saveable: after a rotation we still know the user already said no.
+    var denied by rememberSaveable { mutableStateOf(false) }
 
     // Shows Android's permission popup; the block runs with the user's answer.
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> hasPermission = granted }
+    ) { granted ->
+        hasPermission = granted
+        if (!granted) denied = true
+    }
 
     // Ask once, when this screen opens.
     LaunchedEffect(Unit) {
@@ -126,10 +134,12 @@ fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: (draftUuid: String) -> Unit
         hasPermission = hasCameraPermission(context)
     }
 
-    if (hasPermission) {
+    val access = permissionAccess(hasPermission, denied, context.canAskAgain(Manifest.permission.CAMERA))
+    if (access == PermissionAccess.Granted) {
         CameraContent(onClose = onClose, onPhotoTaken = onPhotoTaken)
     } else {
         CameraPermissionNeeded(
+            access = access,
             onAllow = { permissionLauncher.launch(Manifest.permission.CAMERA) },
             onOpenSettings = { openAppSettings(context) },
             onClose = onClose,
@@ -146,9 +156,23 @@ private fun openAppSettings(context: Context) {
     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri))
 }
 
-/** Shown instead of the viewfinder while the camera permission is missing. */
+/** Opens the phone's Location settings, where Location can be switched on. */
+private fun openLocationSettings(context: Context) {
+    context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+}
+
+/**
+ * Shown instead of the viewfinder while the camera permission is missing. CanAsk offers
+ * Android's popup; Blocked offers only Settings, because asking again would do nothing.
+ */
 @Composable
-private fun CameraPermissionNeeded(onAllow: () -> Unit, onOpenSettings: () -> Unit, onClose: () -> Unit) {
+internal fun CameraPermissionNeeded(
+    access: PermissionAccess,
+    onAllow: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val blocked = access == PermissionAccess.Blocked
     Column(Modifier.fillMaxSize().background(CameraBlack).padding(16.dp)) {
         DarkCircle(SentinelIcons.Close, "Close camera", onClose)
 
@@ -160,29 +184,40 @@ private fun CameraPermissionNeeded(onAllow: () -> Unit, onOpenSettings: () -> Un
         ) {
             Bantay(120.dp)
             Text(
-                "Camera access needed",
+                if (blocked) "Camera is blocked" else "Camera access needed",
                 style = MaterialTheme.typography.headlineMedium,
                 color = Paper,
                 textAlign = TextAlign.Center,
+                // Announced when it changes from "needed" to "blocked" after the user says no.
+                modifier = Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                },
             )
             Text(
-                "BioMap Leyte needs the camera to photograph wildlife. Without it, nothing can be captured.",
+                "BioMap Leyte needs the camera to photograph wildlife. Photos stay on this phone.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = SoftText,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                "If \"Allow camera\" does nothing, open Settings, tap Permissions, and turn on Camera.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = SoftText,
-                textAlign = TextAlign.Center,
-            )
+            if (blocked) {
+                Text(
+                    "Android won't ask again. Open Settings, tap Permissions, then Camera, and choose Allow.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = SoftText,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
-        ChunkyButton("Allow camera", onClick = onAllow, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
-        ChunkyButton("Open Settings", onClick = onOpenSettings, style = ChunkyStyle.Outline, modifier = Modifier.fillMaxWidth())
+        if (blocked) {
+            ChunkyButton("Open Settings", onClick = onOpenSettings, modifier = Modifier.fillMaxWidth())
+        } else {
+            ChunkyButton("Allow camera", onClick = onAllow, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
+            ChunkyButton("Open Settings", onClick = onOpenSettings, style = ChunkyStyle.Outline, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -205,9 +240,20 @@ private fun CameraContent(
     // Location permission: ask once when the camera opens. Precise or approximate are both fine.
     val context = LocalContext.current
     var locationAllowed by remember { mutableStateOf(hasAnyLocation(context)) }
+    var locationDenied by rememberSaveable { mutableStateOf(false) }
     val locationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
-    ) { answers -> locationAllowed = answers.values.any { granted -> granted } }
+    ) { answers ->
+        locationAllowed = answers.values.any { granted -> granted }
+        if (!locationAllowed) locationDenied = true
+    }
+    val locationAccess = permissionAccess(locationAllowed, locationDenied, context.canAskAgain(*LocationPermissions))
+
+    // Leaving the camera (not rotating) deletes a photo whose Draft couldn't be saved.
+    DisposableEffect(viewModel) {
+        val activity = context.findActivity()
+        onDispose { if (activity?.isChangingConfigurations != true) viewModel.onCameraLeft() }
+    }
     LaunchedEffect(Unit) {
         if (!locationAllowed) locationLauncher.launch(LocationPermissions)
     }
@@ -228,6 +274,7 @@ private fun CameraContent(
         goToNextPage(draftUuid)
     }
     val busy = state.isSaving || state.savedDraftUuid != null
+    val controlsLocked = busy || state.unsavedPhoto != null
 
     Column(Modifier.fillMaxSize().background(CameraBlack)) {
         // Viewfinder
@@ -256,35 +303,32 @@ private fun CameraContent(
                         FlashMode.Auto -> "Flash auto"
                     },
                     onClick = viewModel::cycleFlash,
-                    enabled = state.hasFlash && !busy,
+                    enabled = state.hasFlash && !controlsLocked,
                     actionLabel = "Change flash",
                 )
             }
 
             val error = state.error
             if (error != null) {
-                CameraErrorCard(error, onRetry = viewModel::retry, modifier = Modifier.align(Alignment.BottomCenter))
+                CaptureProblemCard(
+                    error,
+                    onRetry = viewModel::retry,
+                    onDiscardPhoto = viewModel::discardUnsavedPhoto,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             } else {
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    when (state.location) {
-                        LocationStatus.NoPermission -> LocationHelpBox(
-                            title = "No location",
-                            message = "BioMap Leyte uses your location to record where you saw the animal. You can still take photos without it. If \"Allow\" does nothing, open Settings, tap Permissions, and turn on Location.",
-                        ) {
-                            ChunkyButton("Allow", onClick = { locationLauncher.launch(LocationPermissions) }, style = ChunkyStyle.Secondary, height = 44.dp, modifier = Modifier.weight(1f))
-                            ChunkyButton("Open Settings", onClick = { openAppSettings(context) }, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.weight(1.5f))
-                        }
-                        LocationStatus.NotFound -> LocationHelpBox(
-                            title = "No location fix yet",
-                            message = "Check that Location is on, move to open sky, then try again. You can still take the photo now.",
-                        ) {
-                            ChunkyButton("Try again", onClick = viewModel::retryLocation, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.weight(1f))
-                        }
-                        LocationStatus.Searching, is LocationStatus.Found -> Unit
-                    }
+                    LocationHelp(
+                        status = state.location,
+                        access = locationAccess,
+                        onAllow = { locationLauncher.launch(LocationPermissions) },
+                        onOpenAppSettings = { openAppSettings(context) },
+                        onOpenLocationSettings = { openLocationSettings(context) },
+                        onTryAgain = viewModel::retryLocation,
+                    )
                     Text(
                         "Keep a safe distance. Don't bait, chase or use flash on nocturnal animals.",
                         style = MaterialTheme.typography.bodySmall,
@@ -315,12 +359,12 @@ private fun CameraContent(
                     )
                 }
             }
-            ShutterButton(enabled = state.cameraReady && !busy, busy = busy, onClick = viewModel::takePhoto)
+            ShutterButton(enabled = state.canTakePhoto, busy = busy, onClick = viewModel::takePhoto)
             DarkCircle(
                 icon = SentinelIcons.Flip,
                 description = "Switch camera",
                 onClick = viewModel::switchCamera,
-                enabled = state.canSwitchCamera && !busy,
+                enabled = state.canSwitchCamera && !controlsLocked,
             )
         }
     }
@@ -335,6 +379,7 @@ private fun LocationChip(status: LocationStatus) {
             val meters = status.fix.accuracyMeters
             if (meters != null) "GPS locked · ±${ceil(meters).toInt()} m" else "GPS locked"
         }
+        LocationStatus.TurnedOff -> "Location off"
         LocationStatus.NotFound, LocationStatus.NoPermission -> "No location"
     }
     val found = status is LocationStatus.Found
@@ -356,6 +401,53 @@ private fun LocationChip(status: LocationStatus) {
     }
 }
 
+/**
+ * Why there is no location, and the one or two things that fix it. Nothing while searching
+ * or once a fix is found. Photos can always be taken; this never blocks the shutter.
+ */
+@Composable
+internal fun LocationHelp(
+    status: LocationStatus,
+    access: PermissionAccess,
+    onAllow: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+    onOpenLocationSettings: () -> Unit,
+    onTryAgain: () -> Unit,
+) {
+    when (status) {
+        LocationStatus.NoPermission -> if (access == PermissionAccess.Blocked) {
+            LocationHelpBox(
+                title = "Location is blocked",
+                message = "Android won't ask again. To record where you saw the animal, open Settings, tap Permissions, then Location, and choose Allow. You can still take photos without it.",
+            ) {
+                ChunkyButton("Open Settings", onClick = onOpenAppSettings, style = ChunkyStyle.Secondary, height = 44.dp, modifier = Modifier.weight(1f))
+            }
+        } else {
+            LocationHelpBox(
+                title = "No location",
+                message = "BioMap Leyte uses your location to record where you saw the animal. You can still take photos without it.",
+            ) {
+                ChunkyButton("Allow", onClick = onAllow, style = ChunkyStyle.Secondary, height = 44.dp, modifier = Modifier.weight(1f))
+                ChunkyButton("Open Settings", onClick = onOpenAppSettings, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.weight(1.5f))
+            }
+        }
+        LocationStatus.TurnedOff -> LocationHelpBox(
+            title = "Location is off",
+            message = "Turn on Location for your phone, then try again. You can still take the photo now.",
+        ) {
+            ChunkyButton("Turn on", onClick = onOpenLocationSettings, style = ChunkyStyle.Secondary, height = 44.dp, modifier = Modifier.weight(1f))
+            ChunkyButton("Try again", onClick = onTryAgain, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.weight(1f))
+        }
+        LocationStatus.NotFound -> LocationHelpBox(
+            title = "No location fix yet",
+            message = "Move to open sky, then try again. You can still take the photo now.",
+        ) {
+            ChunkyButton("Try again", onClick = onTryAgain, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.weight(1f))
+        }
+        LocationStatus.Searching, is LocationStatus.Found -> Unit
+    }
+}
+
 /** Explains why there is no location and what to do about it. */
 @Composable
 private fun LocationHelpBox(title: String, message: String, buttons: @Composable RowScope.() -> Unit) {
@@ -368,7 +460,13 @@ private fun LocationHelpBox(title: String, message: String, buttons: @Composable
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Bantay(40.dp, bobbing = false)
-            Text(title, style = MaterialTheme.typography.titleSmall, color = Paper)
+            // Announced when the status changes, for example from "No location" to "Location is off".
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = Paper,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
         }
         Text(message, style = MaterialTheme.typography.bodySmall, color = SoftText)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), content = buttons)
@@ -394,8 +492,14 @@ private fun ShutterButton(enabled: Boolean, busy: Boolean, onClick: () -> Unit) 
     }
 }
 
+/** A camera problem in words, with "Try again"; a photo without a Draft can also be discarded. */
 @Composable
-private fun CameraErrorCard(error: CaptureError, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+internal fun CaptureProblemCard(
+    error: CaptureError,
+    onRetry: () -> Unit,
+    onDiscardPhoto: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val title: String
     val message: String
     when (error) {
@@ -406,6 +510,10 @@ private fun CameraErrorCard(error: CaptureError, onRetry: () -> Unit, modifier: 
         CaptureError.PhotoNotSaved -> {
             title = "Photo not saved"
             message = "Check that your phone has free storage space, then try again."
+        }
+        CaptureError.DraftNotSaved -> {
+            title = "Photo taken, but the draft wasn't saved"
+            message = "Free up some storage space, then try again. The same photo is used, so you don't need to retake it."
         }
     }
     Column(
@@ -420,6 +528,9 @@ private fun CameraErrorCard(error: CaptureError, onRetry: () -> Unit, modifier: 
         Text(title, style = MaterialTheme.typography.titleSmall, color = Paper)
         Text(message, style = MaterialTheme.typography.bodyMedium, color = SoftText)
         ChunkyButton("Try again", onClick = onRetry, style = ChunkyStyle.Outline, height = 44.dp, modifier = Modifier.fillMaxWidth())
+        if (error == CaptureError.DraftNotSaved) {
+            ChunkyButton("Discard photo", onClick = onDiscardPhoto, style = ChunkyStyle.Secondary, height = 44.dp, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -431,16 +542,18 @@ private fun DarkCircle(
     enabled: Boolean = true,
     actionLabel: String = description,
 ) {
+    // The circle is 44dp; the touch area around it is 48dp, the minimum for a finger.
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .alpha(if (enabled) 1f else 0.4f)
             .clip(CircleShape)
-            .background(Color(0x73000000))
             .clickable(enabled = enabled, role = Role.Button, onClickLabel = actionLabel, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+        Box(Modifier.size(44.dp).background(Color(0x73000000), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+        }
     }
 }
 

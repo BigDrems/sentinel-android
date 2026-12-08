@@ -23,6 +23,7 @@ import com.makersphere.biomapleyte.SentinelApplication
 import com.makersphere.biomapleyte.location.LocationFix
 import com.makersphere.biomapleyte.location.LocationReader
 import com.makersphere.biomapleyte.location.hasAnyLocation
+import com.makersphere.biomapleyte.location.isLocationOn
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -50,13 +51,22 @@ enum class FlashMode(val cameraXValue: Int) {
     fun next(): FlashMode = entries[(ordinal + 1) % entries.size]
 }
 
-enum class CaptureError { CameraUnavailable, PhotoNotSaved }
+/**
+ * What went wrong on the camera page.
+ * PhotoNotSaved: the camera couldn't write the photo; the half-written file is deleted.
+ * DraftNotSaved: the photo is on the phone, but its Draft couldn't be written to the database.
+ */
+enum class CaptureError { CameraUnavailable, PhotoNotSaved, DraftNotSaved }
+
+/** What "Try again" does for each error. */
+enum class RetryAction { ReopenCamera, TakeNewPhoto, SaveSamePhotoAgain, Nothing }
 
 /** What we know about the phone's location right now. */
 sealed interface LocationStatus {
     data object Searching : LocationStatus
     data class Found(val fix: LocationFix) : LocationStatus
-    data object NotFound : LocationStatus // failed, timed out, or location is turned off
+    data object NotFound : LocationStatus // failed or timed out, with Location on
+    data object TurnedOff : LocationStatus // Location is switched off for the whole phone
     data object NoPermission : LocationStatus
 }
 
@@ -78,7 +88,14 @@ data class CaptureUiState(
     val savedDraftUuid: String? = null,
     val error: CaptureError? = null,
     val location: LocationStatus = LocationStatus.Searching,
-)
+    // A photo on the phone whose Draft couldn't be saved (error DraftNotSaved). "Try again"
+    // saves this same photo, because the animal may be gone by now; "Discard photo" deletes it.
+    val unsavedPhoto: CapturedPhoto? = null,
+) {
+    /** The shutter works only when nothing else is pending, so no photo is ever left behind. */
+    val canTakePhoto: Boolean
+        get() = cameraReady && !isSaving && savedDraftUuid == null && unsavedPhoto == null
+}
 
 /** Owns the camera (opening it, switching lens, flash, saving photos) and the location for each photo. */
 class CaptureViewModel(application: Application) : AndroidViewModel(application) {
@@ -112,8 +129,10 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
         try {
             locationAttempt.collectLatest {
                 setLocation(LocationStatus.Searching)
-                val fix = locationReader.readOnce()
-                setLocation(if (fix != null) LocationStatus.Found(fix) else LocationStatus.NotFound)
+                val app = getApplication<Application>()
+                // With Location off, reading would only wait out the timeout.
+                val fix = if (isLocationOn(app)) locationReader.readOnce() else null
+                setLocation(locationStatusAfterRead(fix, isLocationOn(app)))
             }
         } finally {
             setLocation(LocationStatus.Searching) // forget the old fix: the user may move before coming back
@@ -133,11 +152,17 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
      * when it closes. Choosing another lens closes the old camera, then opens the new one.
      */
     suspend fun runCamera(lifecycleOwner: LifecycleOwner) {
-        cameraRequest.collectLatest { request -> openCamera(lifecycleOwner, request.lensFacing) }
+        // CameraX accepts calls only on the main thread. Say so here instead of trusting the
+        // caller: under the Compose test framework, awaitInstance() resumed on a camera thread
+        // and the camera never opened (found by DraftJourneyTest on the SM-A176B, 2026-12-08).
+        withContext(Dispatchers.Main.immediate) {
+            cameraRequest.collectLatest { request -> openCamera(lifecycleOwner, request.lensFacing) }
+        }
     }
 
     private suspend fun openCamera(lifecycleOwner: LifecycleOwner, wantedLens: Int) {
-        _uiState.update { it.copy(error = null) }
+        // Clear only the camera's own error: a photo waiting to be saved must stay on screen.
+        _uiState.update { if (it.error == CaptureError.CameraUnavailable) it.copy(error = null) else it }
         var closeCamera: () -> Unit = {}
         try {
             val provider = ProcessCameraProvider.awaitInstance(getApplication<Application>())
@@ -199,7 +224,7 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
 
     fun takePhoto() {
         val capture = imageCapture ?: return
-        if (_uiState.value.isSaving) return // ignore double taps
+        if (!_uiState.value.canTakePhoto) return // ignore double taps, and never drop an unsaved photo
         // Remember the time and location of the tap. No fix = null, and the photo is still taken.
         val takenAt = Instant.now()
         val location = (_uiState.value.location as? LocationStatus.Found)?.fix
@@ -212,35 +237,64 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 ContextCompat.getMainExecutor(getApplication<Application>()), // run the callback on the main thread
                 object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(output: ImageCapture.OutputFileResults) =
-                        onSaved(CapturedPhoto(file, takenAt, location), capture)
+                        saveDraft(CapturedPhoto(file, takenAt, location), capture)
 
-                    override fun onError(exception: ImageCaptureException) = onSaveFailed(file, exception)
+                    override fun onError(exception: ImageCaptureException) = onPhotoNotSaved(file, exception)
                 },
             )
         }
     }
 
-    private fun onSaved(photo: CapturedPhoto, capture: ImageCapture) {
+    /** Writes the photo's Draft to the database. Also used by "Try again" with the same photo. */
+    private fun saveDraft(photo: CapturedPhoto, capture: ImageCapture?) {
+        _uiState.update { it.copy(isSaving = true, error = null) }
         viewModelScope.launch {
             val draftUuid = try {
                 draftRepository.createFromPhoto(photo.file, photo.takenAt, photo.location)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                onSaveFailed(photo.file, e) // for example, the phone's storage is full
+                // For example, the phone's storage is full. Keep the photo so it can be saved again.
+                Log.e(TAG, "Could not save the draft", e)
+                _uiState.update { it.afterDraftNotSaved(photo) }
                 return@launch
             }
             val thumbnail = withContext(Dispatchers.IO) { loadThumbnail(photo.file) }
             // If the user already left the camera, keep the photo but don't change pages.
-            val stillOpen = imageCapture === capture
+            val stillOpen = capture != null && imageCapture === capture
             _uiState.update { it.afterDraftSaved(draftUuid, photo, thumbnail, stillOpen) }
         }
     }
 
-    private fun onSaveFailed(file: File, exception: Exception) {
+    private fun onPhotoNotSaved(file: File, exception: Exception) {
         Log.e(TAG, "Could not save the photo", exception)
-        _uiState.update { it.copy(isSaving = false, error = CaptureError.PhotoNotSaved) }
-        viewModelScope.launch(Dispatchers.IO) { file.delete() } // never leave half a photo behind
+        _uiState.update { it.afterPhotoNotSaved() }
+        deleteFile(file) // never leave half a photo behind
+    }
+
+    /** "Discard photo": deletes a photo whose Draft couldn't be saved. */
+    fun discardUnsavedPhoto() {
+        val photo = _uiState.value.unsavedPhoto ?: return
+        _uiState.update { it.afterPhotoDiscarded() }
+        deleteFile(photo.file)
+    }
+
+    /**
+     * The user left the camera page (not a rotation). A photo without a Draft would be
+     * invisible in My Observations and never cleaned up, so it is deleted; other errors are
+     * forgotten so the next visit starts clean.
+     */
+    fun onCameraLeft() {
+        discardUnsavedPhoto()
+        _uiState.update { it.copy(error = null) }
+    }
+
+    override fun onCleared() {
+        _uiState.value.unsavedPhoto?.file?.delete()
+    }
+
+    private fun deleteFile(file: File) {
+        viewModelScope.launch(Dispatchers.IO) { file.delete() }
     }
 
     /** The screen calls this once it has reacted to `savedDraftUuid`. */
@@ -249,10 +303,15 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun retry() {
-        when (_uiState.value.error) {
-            CaptureError.CameraUnavailable -> cameraRequest.update { it.copy(attempt = it.attempt + 1) }
-            CaptureError.PhotoNotSaved -> takePhoto()
-            null -> Unit
+        val state = _uiState.value
+        when (state.retryAction()) {
+            RetryAction.ReopenCamera -> cameraRequest.update { it.copy(attempt = it.attempt + 1) }
+            RetryAction.TakeNewPhoto -> {
+                _uiState.update { it.copy(error = null) }
+                takePhoto()
+            }
+            RetryAction.SaveSamePhotoAgain -> state.unsavedPhoto?.let { saveDraft(it, imageCapture) }
+            RetryAction.Nothing -> Unit
         }
     }
 
@@ -278,7 +337,39 @@ internal fun CaptureUiState.afterDraftSaved(
     thumbnail = thumbnail ?: this.thumbnail,
     capturedPhoto = photo,
     savedDraftUuid = if (stillOpen) draftUuid else null,
+    unsavedPhoto = null,
+    error = null,
 )
+
+/** The camera couldn't write the photo. Its file is deleted, so "Try again" takes a new photo. */
+internal fun CaptureUiState.afterPhotoNotSaved(): CaptureUiState =
+    copy(isSaving = false, error = CaptureError.PhotoNotSaved, unsavedPhoto = null)
+
+/** The photo is on the phone but its Draft isn't in the database. Keep the photo for "Try again". */
+internal fun CaptureUiState.afterDraftNotSaved(photo: CapturedPhoto): CaptureUiState =
+    copy(isSaving = false, error = CaptureError.DraftNotSaved, unsavedPhoto = photo)
+
+/** "Discard photo": the unsaved photo is gone, and so is the error about it. */
+internal fun CaptureUiState.afterPhotoDiscarded(): CaptureUiState =
+    copy(unsavedPhoto = null, error = if (error == CaptureError.DraftNotSaved) null else error)
+
+/** What "Try again" does. Saving the same photo again needs the photo to still be there. */
+internal fun CaptureUiState.retryAction(): RetryAction = when (error) {
+    CaptureError.CameraUnavailable -> RetryAction.ReopenCamera
+    CaptureError.PhotoNotSaved -> RetryAction.TakeNewPhoto
+    CaptureError.DraftNotSaved -> if (unsavedPhoto != null) RetryAction.SaveSamePhotoAgain else RetryAction.TakeNewPhoto
+    null -> RetryAction.Nothing
+}
+
+/**
+ * The location status after one reading. A fix always wins; without one, Location being off
+ * is the more useful explanation (and has its own fix: turn it on).
+ */
+internal fun locationStatusAfterRead(fix: LocationFix?, locationOn: Boolean): LocationStatus = when {
+    fix != null -> LocationStatus.Found(fix)
+    !locationOn -> LocationStatus.TurnedOff
+    else -> LocationStatus.NotFound
+}
 
 /** Loads a small, upright copy of the photo. The full photo would waste memory on a 52dp square. */
 private fun loadThumbnail(file: File): ImageBitmap? {

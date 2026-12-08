@@ -5,8 +5,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationManager
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -35,6 +37,12 @@ fun hasFineLocation(context: Context): Boolean = isGranted(context, Manifest.per
 /** True for precise or approximate location. */
 fun hasAnyLocation(context: Context): Boolean =
     hasFineLocation(context) || isGranted(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+
+/** False when Location is switched off for the whole phone (quick settings or Settings → Location). */
+fun isLocationOn(context: Context): Boolean {
+    val manager = context.getSystemService(LocationManager::class.java) ?: return false
+    return LocationManagerCompat.isLocationEnabled(manager)
+}
 
 private fun isGranted(context: Context, permission: String): Boolean =
     ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
