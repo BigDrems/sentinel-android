@@ -1,13 +1,16 @@
 package com.makersphere.biomapleyte.ui.screens
 
+import androidx.lifecycle.SavedStateHandle
 import com.makersphere.biomapleyte.data.local.DraftRepository
 import com.makersphere.biomapleyte.data.local.FakeDraftDao
+import com.makersphere.biomapleyte.data.local.WildlifeCategory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -37,6 +40,14 @@ class EditDraftViewModelTest {
     fun tearDown() = scope.cancel()
 
     private val editing get() = viewModel.uiState.value as EditorUiState.Editing
+
+    private fun newViewModel(savedState: SavedStateHandle) =
+        EditDraftViewModel(DraftRepository(dao, filesDir.root), readLocation = { null }, savedState = savedState, scope = scope)
+
+    /** What Android hands the next ViewModel after destroying the screen: a copy of the saved values. */
+    private fun SavedStateHandle.afterDestroy() = SavedStateHandle(keys().associateWith { get<Any?>(it) })
+
+    private fun EditDraftViewModel.editing() = uiState.value as EditorUiState.Editing
 
     @Test
     fun aReadError_isLoadFailed_notGone() {
@@ -102,5 +113,76 @@ class EditDraftViewModelTest {
         viewModel.retryLoad()
 
         assertEquals(EditorMessage.SavedOnPhone, editing.message)
+    }
+
+    // Android destroyed the screen ("Don't keep activities", or the app killed in the
+    // background): a new ViewModel, the same opening. Found on the SM-A176B in Milestone 4 (D1).
+
+    @Test
+    fun screenDestroyed_theUnsavedFormComesBack_andTheMessageIsNotRepeated() {
+        dao.addDraft("a")
+        val saved = SavedStateHandle()
+        val before = newViewModel(saved)
+        before.open("a", sessionId = "s1", justSaved = true)
+        before.onMessageShown()
+        before.setCategory(WildlifeCategory.Bird)
+        before.setDescription("Two on a branch")
+        before.startCoordinateEntry()
+        before.setLatitudeText("11.2")
+
+        val after = newViewModel(saved.afterDestroy())
+        after.open("a", sessionId = "s1", justSaved = true) // the route still says justSaved
+
+        val state = after.editing()
+        assertEquals(WildlifeCategory.Bird, state.form.category)
+        assertEquals("Two on a branch", state.form.description)
+        assertEquals("11.2", state.form.coordinateEntry?.latitude)
+        assertTrue("still unsaved, so leaving asks first", state.hasChanges)
+        assertNull(state.message)
+    }
+
+    @Test
+    fun screenDestroyed_beforeTheMessageWasShown_itIsStillSaid() {
+        dao.addDraft("a")
+        dao.failGets = true
+        val saved = SavedStateHandle()
+        newViewModel(saved).open("a", sessionId = "s1", justSaved = true) // LoadFailed: not said yet
+
+        dao.failGets = false
+        val after = newViewModel(saved.afterDestroy())
+        after.open("a", sessionId = "s1", justSaved = true)
+
+        assertEquals(EditorMessage.SavedOnPhone, after.editing().message)
+    }
+
+    @Test
+    fun screenDestroyed_afterSaving_showsTheSavedDraft_withNothingUnsaved() {
+        dao.addDraft("a")
+        val saved = SavedStateHandle()
+        val before = newViewModel(saved)
+        before.open("a", sessionId = "s1")
+        before.setDescription("Saved text")
+        before.save()
+
+        val after = newViewModel(saved.afterDestroy())
+        after.open("a", sessionId = "s1")
+
+        assertEquals("Saved text", after.editing().form.description)
+        assertFalse(after.editing().hasChanges)
+    }
+
+    @Test
+    fun aNewOpening_startsFromTheDraft_notFromAnOldUnsavedForm() {
+        dao.addDraft("a")
+        val saved = SavedStateHandle()
+        val before = newViewModel(saved)
+        before.open("a", sessionId = "s1")
+        before.setDescription("Abandoned")
+
+        val after = newViewModel(saved.afterDestroy())
+        after.open("a", sessionId = "s2") // opened again from the list: a new session
+
+        assertEquals("", after.editing().form.description)
+        assertFalse(after.editing().hasChanges)
     }
 }

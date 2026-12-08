@@ -16,7 +16,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.makersphere.biomapleyte.ui.screens.DRAFT_SAVED_ON_PHONE_TEXT
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -52,9 +51,7 @@ class DraftJourneyTest {
     fun cleanStart() {
         listOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             .forEach { instrumentation.uiAutomation.grantRuntimePermission(app.packageName, it) }
-        // Before the app first opens its database in this process, so nothing holds the file.
-        app.deleteDatabase("sentinel.db")
-        File(app.filesDir, "observations").deleteRecursively()
+        clearDrafts(app)
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
@@ -64,7 +61,7 @@ class DraftJourneyTest {
     @Test
     fun captureAPhoto_andSeeTheSavedDraftInMyObservations() {
         // 1. Welcome → Get started (local-only mode, no account)
-        compose.onNodeWithText("Get started", ignoreCase = true).performClick()
+        compose.onNodeWithText("Get started", ignoreCase = true).performScrollTo().performClick()
 
         // 2. My Observations, empty. (The tab below has the same label; the page title is the heading.)
         compose.onNode(hasText("My Observations") and isHeading()).assertIsDisplayed()
@@ -74,7 +71,7 @@ class DraftJourneyTest {
         compose.onNodeWithText("No drafts yet").assertIsDisplayed()
 
         // 3. Camera: wait for the real camera to open, then take a photo
-        compose.onNodeWithText("Record a sighting", ignoreCase = true).performClick()
+        compose.onNodeWithText("Record a sighting", ignoreCase = true).performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasContentDescription("Take photo") and isEnabled(), timeoutMillis = 15_000)
         compose.onNodeWithContentDescription("Take photo").performClick()
 

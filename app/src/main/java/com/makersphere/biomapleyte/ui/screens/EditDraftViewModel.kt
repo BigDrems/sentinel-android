@@ -2,8 +2,10 @@ package com.makersphere.biomapleyte.ui.screens
 
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -72,11 +74,19 @@ sealed interface EditorUiState {
  * Holds the Draft editor's form. It lives in the Activity's ViewModel store, so it keeps the
  * typed text when the phone rotates; [open] starts it fresh each time the editor is opened.
  *
+ * When Android destroys the screen for real ("Don't keep activities", or the app killed in the
+ * background), this ViewModel is thrown away. So the opening's id, the unsaved form and a
+ * pending "Draft saved on this phone" are also kept in [savedState], which Android keeps;
+ * the next ViewModel picks them up. (Milestone 4, D1: the typing was lost and the message
+ * repeated.)
+ *
+ * @param savedState Android's saved state for this ViewModel; a fresh one in tests.
  * @param scope what [viewModelScope] runs on: the main thread in the app, the test's own in tests.
  */
 class EditDraftViewModel(
     private val repository: DraftRepository,
     private val readLocation: suspend () -> LocationFix?,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) : ViewModel(scope) {
 
@@ -103,11 +113,31 @@ class EditDraftViewModel(
     // What the current opening asked for, so "Try again" after LoadFailed loads the same Draft.
     private var openedUuid: String? = null
     private var announceSaved = false
+        set(value) {
+            field = value
+            savedState[KEY_ANNOUNCE] = value
+        }
+
+    // The unsaved form brought back from the saved state, put on top of the Draft once it loads.
+    private var restoredForm: DraftForm? = null
+
+    init {
+        // Keeps the unsaved form in the saved state, and only while there is something unsaved.
+        viewModelScope.launch {
+            uiState.collect { state ->
+                if (state is EditorUiState.Editing) {
+                    if (state.hasChanges) savedState.writeForm(state.form) else savedState.clearForm()
+                }
+            }
+        }
+    }
 
     /**
      * Called by the screen. Loads the Draft, unless this is the same opening (a rotation).
      * [justSaved]: the Draft was saved by the camera a moment ago, so say "Draft saved on this
      * phone" once. A rotation keeps the same session, so the message isn't repeated.
+     * The same session in a new ViewModel means Android destroyed the screen and brought it
+     * back: the unsaved form comes back, and the message is said only if it wasn't yet.
      */
     fun open(draftUuid: String, sessionId: String, justSaved: Boolean = false) {
         if (sessionId == session) return
@@ -116,9 +146,18 @@ class EditDraftViewModel(
         // Clear first, then switch the session, so the old Draft is never shown under the new id.
         _uiState.value = EditorUiState.Loading
         _photo.value = null
+        val broughtBack = sessionId == savedState.get<String>(KEY_SESSION)
         session = sessionId
         openedUuid = draftUuid
-        announceSaved = justSaved
+        if (broughtBack) {
+            announceSaved = savedState.get<Boolean>(KEY_ANNOUNCE) ?: false
+            restoredForm = savedState.readForm()
+        } else {
+            savedState[KEY_SESSION] = sessionId
+            announceSaved = justSaved
+            restoredForm = null
+            savedState.clearForm()
+        }
         load(draftUuid)
     }
 
@@ -146,10 +185,12 @@ class EditDraftViewModel(
                 _uiState.value = EditorUiState.NotFound
                 return@launch
             }
-            val form = DraftForm.from(draft.observation)
+            val savedForm = DraftForm.from(draft.observation)
+            val form = restoredForm ?: savedForm
+            restoredForm = null
             val message = if (announceSaved) EditorMessage.SavedOnPhone else null
             announceSaved = false // once per opening
-            _uiState.value = EditorUiState.Editing(draft.observation, draft.media, form, savedForm = form, message = message)
+            _uiState.value = EditorUiState.Editing(draft.observation, draft.media, form, savedForm = savedForm, message = message)
             draft.media.firstOrNull()?.let { media ->
                 _photo.value = withContext(Dispatchers.IO) { decodeSampledPhoto(repository.fileOf(media), PREVIEW_PX) }
             }
@@ -256,8 +297,59 @@ class EditDraftViewModel(
             initializer {
                 val app = this[APPLICATION_KEY] as SentinelApplication
                 val reader = LocationReader(app)
-                EditDraftViewModel(app.draftRepository, readLocation = reader::readOnce)
+                EditDraftViewModel(app.draftRepository, readLocation = reader::readOnce, savedState = createSavedStateHandle())
             }
         }
+
+        private const val KEY_SESSION = "editor.session"
+        private const val KEY_ANNOUNCE = "editor.announceSaved"
     }
+}
+
+// The unsaved form in Android's saved state, one plain value per key. It holds notes and
+// coordinates, like the Draft itself; Android keeps it only for this app's task.
+private const val FORM = "editor.form"
+
+private fun SavedStateHandle.writeForm(form: DraftForm) {
+    clearForm()
+    set(FORM, true)
+    form.category?.let { set("$FORM.category", it.name) }
+    set("$FORM.commonName", form.commonName)
+    set("$FORM.scientificName", form.scientificName)
+    set("$FORM.description", form.description)
+    set("$FORM.habitatNotes", form.habitatNotes)
+    set("$FORM.behaviorNotes", form.behaviorNotes)
+    set("$FORM.isSensitive", form.isSensitive)
+    form.location?.let { location ->
+        set("$FORM.latitude", location.latitude)
+        set("$FORM.longitude", location.longitude)
+        location.accuracyM?.let { set("$FORM.accuracyM", it) }
+    }
+    form.coordinateEntry?.let { entry ->
+        set("$FORM.typedLatitude", entry.latitude)
+        set("$FORM.typedLongitude", entry.longitude)
+    }
+}
+
+private fun SavedStateHandle.readForm(): DraftForm? {
+    if (get<Boolean>(FORM) != true) return null
+    val latitude = get<Double>("$FORM.latitude")
+    val longitude = get<Double>("$FORM.longitude")
+    val typedLatitude = get<String>("$FORM.typedLatitude")
+    val typedLongitude = get<String>("$FORM.typedLongitude")
+    return DraftForm(
+        category = get<String>("$FORM.category")?.let { name -> WildlifeCategory.entries.firstOrNull { it.name == name } },
+        commonName = get<String>("$FORM.commonName").orEmpty(),
+        scientificName = get<String>("$FORM.scientificName").orEmpty(),
+        description = get<String>("$FORM.description").orEmpty(),
+        habitatNotes = get<String>("$FORM.habitatNotes").orEmpty(),
+        behaviorNotes = get<String>("$FORM.behaviorNotes").orEmpty(),
+        isSensitive = get<Boolean>("$FORM.isSensitive") ?: false,
+        location = if (latitude != null && longitude != null) FormLocation(latitude, longitude, get<Float>("$FORM.accuracyM")) else null,
+        coordinateEntry = if (typedLatitude != null && typedLongitude != null) CoordinateEntry(typedLatitude, typedLongitude) else null,
+    )
+}
+
+private fun SavedStateHandle.clearForm() {
+    keys().filter { it == FORM || it.startsWith("$FORM.") }.forEach { remove<Any>(it) }
 }

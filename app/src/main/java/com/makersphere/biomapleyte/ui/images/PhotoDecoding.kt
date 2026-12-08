@@ -3,7 +3,7 @@ package com.makersphere.biomapleyte.ui.images
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -30,6 +30,8 @@ fun decodeSampledPhoto(file: File, minSidePx: Int): ImageBitmap? {
     val bitmap = BitmapFactory.decodeFile(file.path, options) ?: return null
 
     // Cameras often save photos sideways plus a note (EXIF) saying how to turn them.
+    // AndroidX's ExifInterface, not android.media's: the platform one has bugs on older
+    // Android versions (lint ExifInterface), and minSdk is 26.
     val degrees = try {
         when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90f

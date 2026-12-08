@@ -4,12 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -43,40 +45,46 @@ const val APP_DISPLAY_NAME = "BioMap Leyte"
 
 @Composable
 fun WelcomeScreen(onGetStarted: () -> Unit, onHaveAccount: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(WelcomeBrown)
-            .padding(horizontal = 28.dp, vertical = 24.dp),
-    ) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Bantay(200.dp)
-        }
-        Text("MAKERSPHERE", style = MaterialTheme.typography.labelLarge, color = Color(0xFFE2D6C6))
-        Spacer(Modifier.height(8.dp))
-        Text(APP_DISPLAY_NAME, style = MaterialTheme.typography.headlineLarge.copy(fontSize = MaterialTheme.typography.headlineLarge.fontSize * 1.3f), color = Paper)
-        Spacer(Modifier.height(10.dp))
-        Text(
-            "Spot wildlife, snap a photo, and add your field notes. Reviewers check each sighting before it joins the public map that helps protect Philippine species.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color(0xFFE2D6C6),
-        )
-        Spacer(Modifier.height(20.dp))
-        Feature(SentinelIcons.Camera, "Record sightings, even offline")
-        Feature(SentinelIcons.Sparkle, "AI-assisted species suggestion, confirmed by Reviewers")
-        Feature(SentinelIcons.Shield, "Locations of rare animals stay protected")
-        Spacer(Modifier.height(22.dp))
-        ChunkyButton("Get started", onClick = onGetStarted, modifier = Modifier.fillMaxWidth())
-        Text(
-            "I already have an account",
-            style = MaterialTheme.typography.labelLarge,
-            color = Paper,
-            textAlign = TextAlign.Center,
+    // Scrolls when the page is taller than the screen (a phone turned sideways, large text);
+    // otherwise it fills the screen and the mascot takes the spare room. Without the scroll,
+    // "Get started" was squeezed to nothing in landscape and the app couldn't be entered.
+    BoxWithConstraints(Modifier.fillMaxSize().background(WelcomeBrown)) {
+        Column(
             modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = maxHeight)
                 .fillMaxWidth()
-                .clickable(onClick = onHaveAccount)
-                .padding(vertical = 16.dp),
-        )
+                .padding(horizontal = 28.dp, vertical = 24.dp),
+        ) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Bantay(200.dp)
+            }
+            Text("MAKERSPHERE", style = MaterialTheme.typography.labelLarge, color = Color(0xFFE2D6C6))
+            Spacer(Modifier.height(8.dp))
+            Text(APP_DISPLAY_NAME, style = MaterialTheme.typography.headlineLarge.copy(fontSize = MaterialTheme.typography.headlineLarge.fontSize * 1.3f), color = Paper)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Spot wildlife, snap a photo, and add your field notes. Reviewers check each sighting before it joins the public map that helps protect Philippine species.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color(0xFFE2D6C6),
+            )
+            Spacer(Modifier.height(20.dp))
+            Feature(SentinelIcons.Camera, "Record sightings, even offline")
+            Feature(SentinelIcons.Sparkle, "AI-assisted species suggestion, confirmed by Reviewers")
+            Feature(SentinelIcons.Shield, "Locations of rare animals stay protected")
+            Spacer(Modifier.height(22.dp))
+            ChunkyButton("Get started", onClick = onGetStarted, modifier = Modifier.fillMaxWidth())
+            Text(
+                "I already have an account",
+                style = MaterialTheme.typography.labelLarge,
+                color = Paper,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onHaveAccount)
+                    .padding(vertical = 16.dp),
+            )
+        }
     }
 }
 

@@ -57,6 +57,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    // Reads photo rotation (EXIF) the same way on every Android version; see PhotoDecoding.kt.
+    implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // collectAsStateWithLifecycle in the screens; declared so it does not depend on another library pulling it in.
     implementation(libs.androidx.lifecycle.runtime.compose)

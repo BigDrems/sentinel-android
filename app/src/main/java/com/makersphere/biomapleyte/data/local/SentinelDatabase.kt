@@ -1,5 +1,6 @@
 package com.makersphere.biomapleyte.data.local
 
+import android.util.Log
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
@@ -30,7 +31,17 @@ class Converters {
     @TypeConverter
     fun categoryToText(value: WildlifeCategory?): String? = value?.name?.lowercase(Locale.US)
 
+    /**
+     * A value this build doesn't know (written by a newer build, kept after a downgrade, or
+     * damaged) reads as "no category" instead of throwing: `.first {}` here once crashed every
+     * list that contained such a row (audit L-1, acceptance A5-6). The Draft then asks for a
+     * category again, which is the safe way to recover.
+     */
     @TypeConverter
-    fun textToCategory(value: String?): WildlifeCategory? =
-        value?.let { text -> WildlifeCategory.entries.first { it.name.equals(text, ignoreCase = true) } }
+    fun textToCategory(value: String?): WildlifeCategory? {
+        if (value == null) return null
+        val category = WildlifeCategory.entries.firstOrNull { it.name.equals(value, ignoreCase = true) }
+        if (category == null) Log.w("Converters", "Unknown wildlife_category value; read as no category")
+        return category
+    }
 }

@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.makersphere.biomapleyte.data.SampleData
@@ -409,7 +410,7 @@ fun CaptureButton(onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(58.dp)
-                .offset(y = faceOffset)
+                .offset { IntOffset(0, faceOffset.roundToPx()) } // moves without recomposing
                 .background(Gold, CircleShape),
             contentAlignment = Alignment.Center,
         ) {

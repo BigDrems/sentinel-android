@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.makersphere.biomapleyte.ui.theme.Brown
 import com.makersphere.biomapleyte.ui.theme.BrownDark
@@ -102,7 +103,8 @@ fun ChunkyButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(height)
-                .offset(y = faceOffset)
+                // Lambda form: the press animation then moves the face without recomposing.
+                .offset { IntOffset(0, faceOffset.roundToPx()) }
                 .background(face, shape)
                 .then(if (style == ChunkyStyle.Outline) Modifier.border(BorderStroke(2.dp, Line), shape) else Modifier),
             contentAlignment = Alignment.Center,

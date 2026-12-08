@@ -115,6 +115,10 @@ fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: (draftUuid: String) -> Unit
     var hasPermission by remember { mutableStateOf(hasCameraPermission(context)) }
     // Saveable: after a rotation we still know the user already said no.
     var denied by rememberSaveable { mutableStateOf(false) }
+    // Saveable: ask on its own only once per visit. Asking again after a rotation, while
+    // Android's popup may still be open, is answered "no" at once, and the page wrongly
+    // showed "Camera is blocked" (found by RecreationTest, LT8 Milestone 4).
+    var asked by rememberSaveable { mutableStateOf(false) }
 
     // Shows Android's permission popup; the block runs with the user's answer.
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -126,7 +130,10 @@ fun CaptureScreen(onClose: () -> Unit, onPhotoTaken: (draftUuid: String) -> Unit
 
     // Ask once, when this screen opens.
     LaunchedEffect(Unit) {
-        if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
+        if (!hasPermission && !asked) {
+            asked = true
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
     }
 
     // Check again when the user comes back, e.g. from the Settings app.
@@ -241,6 +248,7 @@ private fun CameraContent(
     val context = LocalContext.current
     var locationAllowed by remember { mutableStateOf(hasAnyLocation(context)) }
     var locationDenied by rememberSaveable { mutableStateOf(false) }
+    var locationAsked by rememberSaveable { mutableStateOf(false) } // see `asked` in CaptureScreen
     val locationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { answers ->
@@ -255,7 +263,10 @@ private fun CameraContent(
         onDispose { if (activity?.isChangingConfigurations != true) viewModel.onCameraLeft() }
     }
     LaunchedEffect(Unit) {
-        if (!locationAllowed) locationLauncher.launch(LocationPermissions)
+        if (!locationAllowed && !locationAsked) {
+            locationAsked = true
+            locationLauncher.launch(LocationPermissions)
+        }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { locationAllowed = hasAnyLocation(context) }
 

@@ -10,6 +10,8 @@ lifecycle = "2.9.4"
 kotlin = "2.2.10"
 composeBom = "2026.02.01"
 camerax = "1.6.1"
+# Already resolved through CameraX; declared because PhotoDecoding uses it directly.
+exifinterface = "1.4.2"
 playServicesLocation = "21.4.0"
 room = "2.8.5"
 ksp = "2.3.15"
@@ -35,6 +37,7 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 androidx-camera-camera2 = { group = "androidx.camera", name = "camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { group = "androidx.camera", name = "camera-lifecycle", version.ref = "camerax" }
 androidx-camera-compose = { group = "androidx.camera", name = "camera-compose", version.ref = "camerax" }
+androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }

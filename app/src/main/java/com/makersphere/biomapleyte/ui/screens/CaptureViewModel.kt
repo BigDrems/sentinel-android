@@ -1,10 +1,6 @@
 package com.makersphere.biomapleyte.ui.screens
 
 import android.app.Application
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Matrix
-import android.media.ExifInterface
 import android.util.Log
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -14,7 +10,6 @@ import androidx.camera.core.SurfaceRequest
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LifecycleOwner
@@ -24,8 +19,8 @@ import com.makersphere.biomapleyte.location.LocationFix
 import com.makersphere.biomapleyte.location.LocationReader
 import com.makersphere.biomapleyte.location.hasAnyLocation
 import com.makersphere.biomapleyte.location.isLocationOn
+import com.makersphere.biomapleyte.ui.images.decodeSampledPhoto
 import java.io.File
-import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -259,7 +254,8 @@ class CaptureViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update { it.afterDraftNotSaved(photo) }
                 return@launch
             }
-            val thumbnail = withContext(Dispatchers.IO) { loadThumbnail(photo.file) }
+            // A small, upright copy: the full photo would waste memory on a 52dp square.
+            val thumbnail = withContext(Dispatchers.IO) { decodeSampledPhoto(photo.file, THUMBNAIL_PX) }
             // If the user already left the camera, keep the photo but don't change pages.
             val stillOpen = capture != null && imageCapture === capture
             _uiState.update { it.afterDraftSaved(draftUuid, photo, thumbnail, stillOpen) }
@@ -369,31 +365,4 @@ internal fun locationStatusAfterRead(fix: LocationFix?, locationOn: Boolean): Lo
     fix != null -> LocationStatus.Found(fix)
     !locationOn -> LocationStatus.TurnedOff
     else -> LocationStatus.NotFound
-}
-
-/** Loads a small, upright copy of the photo. The full photo would waste memory on a 52dp square. */
-private fun loadThumbnail(file: File): ImageBitmap? {
-    // First read only the size, then load a version shrunk by a power of two.
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, options)
-    var shrink = 1
-    while (minOf(options.outWidth, options.outHeight) / (shrink * 2) >= THUMBNAIL_PX) shrink *= 2
-    options.inJustDecodeBounds = false
-    options.inSampleSize = shrink
-    val bitmap = BitmapFactory.decodeFile(file.path, options) ?: return null
-
-    // Cameras often save photos sideways plus a note (EXIF) saying how to turn them.
-    val degrees = try {
-        when (ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-            ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-            ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-            else -> 0f
-        }
-    } catch (e: IOException) {
-        Log.w(TAG, "Could not read the photo's rotation", e)
-        0f
-    }
-    val turn = Matrix().apply { postRotate(degrees) }
-    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true).asImageBitmap()
 }
