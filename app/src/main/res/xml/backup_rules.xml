@@ -14,4 +14,6 @@
     <exclude domain="database" path="sentinel.db-shm" />
     <exclude domain="database" path="sentinel.db-journal" />
     <exclude domain="file" path="observations/" />
+    <!-- Only "Get started was chosen on this phone" (StartChoice); it stays with this install. -->
+    <exclude domain="sharedpref" path="start_choice.xml" />
 </full-backup-content>

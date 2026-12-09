@@ -17,6 +17,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.makersphere.biomapleyte.ui.screens.DRAFT_SAVED_ON_PHONE_TEXT
+import com.makersphere.biomapleyte.ui.screens.DRAFT_SAVED_TEXT
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -45,6 +46,7 @@ class DraftRecreationTest {
         listOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             .forEach { instrumentation.uiAutomation.grantRuntimePermission(app.packageName, it) }
         clearDrafts(app)
+        clearStartChoice(app) // start at Welcome, as on a fresh install
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
@@ -77,10 +79,9 @@ class DraftRecreationTest {
         compose.waitUntilAtLeastOneExists(hasText("Recreation check"), timeoutMillis = 5_000)
         compose.onNodeWithText(DRAFT_SAVED_ON_PHONE_TEXT).assertDoesNotExist()
 
-        // Save, recreate My Observations, and the Draft is there
+        // Save (back to My Observations by itself), recreate My Observations, and the Draft is there
         compose.onNodeWithText("Save", ignoreCase = true).performClick()
-        compose.waitUntilAtLeastOneExists(hasText("Draft saved"), timeoutMillis = 15_000)
-        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitUntilAtLeastOneExists(hasText(DRAFT_SAVED_TEXT), timeoutMillis = 15_000)
         compose.waitUntilAtLeastOneExists(hasText("Bird"), timeoutMillis = 5_000)
         scenario.recreate()
         compose.waitUntilAtLeastOneExists(hasText("Bird"), timeoutMillis = 5_000)

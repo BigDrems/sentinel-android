@@ -14,9 +14,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.makersphere.biomapleyte.config.FeatureFlags
+import com.makersphere.biomapleyte.data.local.StartChoice
 import com.makersphere.biomapleyte.navigation.HomeRoute
 import com.makersphere.biomapleyte.navigation.Navigator
 import com.makersphere.biomapleyte.navigation.Route
@@ -46,22 +50,34 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Read once per launch: a one-line file, so reading it here doesn't delay the first frame.
+        val startChoice = StartChoice(this)
+        val startAtHome = startChoice.localStartChosen
         setContent {
             SentinelTheme {
-                SentinelApp()
+                SentinelApp(startAtHome = startAtHome, onLocalStartChosen = startChoice::chooseLocalStart)
             }
         }
     }
 }
 
+/**
+ * [startAtHome]: "Get started" was tapped on an earlier launch (StartChoice), so the app opens
+ * on My Observations instead of Welcome. [onLocalStartChosen] remembers that tap.
+ */
 @Composable
-fun SentinelApp() {
-    // Saveable: rotating the phone keeps the open pages instead of going back to Welcome.
-    val nav = rememberSaveable(saver = Navigator.Saver) { Navigator(Route.Welcome) }
+fun SentinelApp(startAtHome: Boolean = false, onLocalStartChosen: () -> Unit = {}) {
+    // Saveable: rotating the phone keeps the open pages instead of going back to the first one.
+    val nav = rememberSaveable(saver = Navigator.Saver) { Navigator(if (startAtHome) HomeRoute else Route.Welcome) }
     val current = nav.current
 
-    // Android's back gesture/button closes the top page
-    BackHandler(enabled = nav.stack.size > 1) { nav.back() }
+    // Android's back gesture/button: closes the top page; from Profile, back to My Observations.
+    // Not handled on My Observations or Welcome, so Android leaves the app there.
+    BackHandler(enabled = nav.handlesSystemBack) { nav.systemBack() }
+
+    // Set when the Draft editor closes itself after Save, so My Observations says "Draft saved".
+    // Saveable: a rotation in between doesn't lose it.
+    var draftSavedNotice by rememberSaveable { mutableStateOf(false) }
 
     // Color behind the status bar (top) and gesture bar (bottom)
     val topColor = when (current) {
@@ -84,7 +100,10 @@ fun SentinelApp() {
                 Route.Welcome -> WelcomeScreen(
                     // No account needed to capture Drafts on this phone. This is not a
                     // signed-in state: Profile says "Not signed in" and nothing syncs.
-                    onGetStarted = { nav.reset(HomeRoute) },
+                    onGetStarted = {
+                        onLocalStartChosen() // later launches skip Welcome
+                        nav.reset(HomeRoute)
+                    },
                     onHaveAccount = { nav.go(Route.Login) },
                 )
                 // Sign-in is shown but disabled until the API has sign-in routes.
@@ -136,11 +155,18 @@ fun SentinelApp() {
                 Route.FieldLog -> FieldLogScreen(
                     onCapture = { nav.go(Route.Capture) },
                     onOpenDraft = { uuid -> nav.go(Route.DraftEditor(uuid)) },
+                    draftSaved = draftSavedNotice,
+                    onDraftSavedShown = { draftSavedNotice = false },
                 )
                 is Route.DraftEditor -> DraftEditorScreen(
                     draftUuid = current.draftUuid,
                     onClose = { nav.back() },
                     justSaved = current.justSaved,
+                    // Save worked: back to My Observations (always the page under the editor), which confirms it.
+                    onSaved = {
+                        draftSavedNotice = true
+                        nav.back()
+                    },
                 )
                 Route.PrivacyNotice -> PrivacyNoticeScreen(onBack = { nav.back() })
                 // Unreachable while community is off: the Navigator never opens it.

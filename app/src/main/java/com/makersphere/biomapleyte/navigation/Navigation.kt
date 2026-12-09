@@ -89,6 +89,26 @@ class Navigator(initial: List<Route>) {
         if (stack.size > 1) stack.removeAt(stack.lastIndex)
     }
 
+    /**
+     * Whether Android's back gesture/button is handled here. False on the start tab
+     * ([HomeRoute], My Observations) and on Welcome, so Android leaves the app there.
+     */
+    val handlesSystemBack: Boolean
+        get() = stack.size > 1 || isOtherTab(current)
+
+    /**
+     * Android's back gesture/button: closes the top page (camera, Draft editor, sign-in…);
+     * on another bottom-bar tab (Profile) it returns to the start tab.
+     */
+    fun systemBack() {
+        when {
+            stack.size > 1 -> back()
+            isOtherTab(current) -> reset(HomeRoute)
+        }
+    }
+
+    private fun isOtherTab(route: Route) = route in TabRoutes && route != HomeRoute
+
     /** Swaps the top page for another, so back skips the old one. */
     fun replaceTop(route: Route) {
         if (!route.isEnabled) return

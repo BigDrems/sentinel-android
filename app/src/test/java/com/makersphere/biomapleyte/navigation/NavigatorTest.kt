@@ -3,6 +3,7 @@ package com.makersphere.biomapleyte.navigation
 import com.makersphere.biomapleyte.config.FeatureFlags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Test
@@ -103,5 +104,58 @@ class NavigatorTest {
         nav.go(Route.Capture)
         nav.openNewDraft("captured")
         assertEquals(Route.DraftEditor("captured", justSaved = true), nav.current)
+    }
+
+    // Android's back gesture/button (LT8 step 16, fix 1)
+
+    @Test
+    fun systemBack_onProfile_returnsToMyObservations() {
+        val nav = Navigator(Route.FieldLog)
+        nav.reset(Route.Profile) // the bottom-bar tab
+
+        assertTrue(nav.handlesSystemBack)
+        nav.systemBack()
+
+        assertEquals(listOf<Route>(Route.FieldLog), nav.stack.toList())
+    }
+
+    @Test
+    fun systemBack_onMyObservations_isLeftToAndroid_whichLeavesTheApp() {
+        val nav = Navigator(Route.FieldLog)
+        assertFalse(nav.handlesSystemBack)
+
+        nav.systemBack()
+        assertEquals(listOf<Route>(Route.FieldLog), nav.stack.toList())
+    }
+
+    @Test
+    fun systemBack_onWelcome_isLeftToAndroid() = assertFalse(Navigator(Route.Welcome).handlesSystemBack)
+
+    @Test
+    fun systemBack_stillClosesTheCameraTheEditorAndSignIn() {
+        val nav = Navigator(Route.FieldLog)
+        nav.go(Route.Capture)
+        nav.systemBack()
+        assertEquals(Route.FieldLog, nav.current)
+
+        nav.go(Route.DraftEditor("a"))
+        nav.systemBack()
+        assertEquals(Route.FieldLog, nav.current)
+
+        val fromWelcome = Navigator(Route.Welcome)
+        fromWelcome.go(Route.Login)
+        fromWelcome.systemBack()
+        assertEquals(Route.Welcome, fromWelcome.current)
+    }
+
+    @Test
+    fun systemBack_fromAPageOpenedOnProfile_returnsToProfileFirst() {
+        val nav = Navigator(Route.Profile)
+        nav.go(Route.PrivacyNotice)
+
+        nav.systemBack()
+        assertEquals(Route.Profile, nav.current)
+        nav.systemBack()
+        assertEquals(Route.FieldLog, nav.current)
     }
 }

@@ -16,6 +16,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.makersphere.biomapleyte.ui.screens.DRAFT_SAVED_ON_PHONE_TEXT
+import com.makersphere.biomapleyte.ui.screens.DRAFT_SAVED_TEXT
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -29,7 +30,7 @@ import org.junit.runner.RunWith
 /**
  * The whole first journey on the real phone (SM-A176B only, never an emulator):
  * clean start → Welcome → Get started → camera → photo → Draft saved → editor → Save →
- * the Draft is listed in My Observations.
+ * back in My Observations by itself, which says "Draft saved" and lists the Draft.
  *
  * Uses the real camera and Room database. The phone must be unlocked with the screen on.
  * It ERASES this app's Drafts and photos on the phone first (approved: test data only).
@@ -52,6 +53,7 @@ class DraftJourneyTest {
         listOf(Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             .forEach { instrumentation.uiAutomation.grantRuntimePermission(app.packageName, it) }
         clearDrafts(app)
+        clearStartChoice(app) // start at Welcome, as on a fresh install
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
@@ -82,12 +84,13 @@ class DraftJourneyTest {
         // 5. Edit: choose a category and save
         compose.onNodeWithText("Bird").performScrollTo().performClick()
         compose.onNodeWithText("Save", ignoreCase = true).performClick()
-        compose.waitUntilAtLeastOneExists(hasText("Draft saved"), timeoutMillis = 15_000)
 
-        // 6. Back to My Observations: the outcome is the Draft in the list
-        compose.onNodeWithContentDescription("Back").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("Bird"), timeoutMillis = 5_000)
+        // 6. Save goes back to My Observations by itself and says "Draft saved" there;
+        //    the outcome is the Draft in the list
+        compose.waitUntilAtLeastOneExists(hasText(DRAFT_SAVED_TEXT), timeoutMillis = 15_000)
         compose.onNode(hasText("My Observations") and isHeading()).assertIsDisplayed()
+        compose.onNodeWithText("Edit draft").assertDoesNotExist()
+        compose.waitUntilAtLeastOneExists(hasText("Bird"), timeoutMillis = 5_000)
         compose.onNodeWithText("No drafts yet").assertDoesNotExist()
         assertEquals(1, compose.onAllNodes(hasContentDescription("Delete draft", substring = true)).fetchSemanticsNodes().size)
 

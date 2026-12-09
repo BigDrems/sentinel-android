@@ -38,10 +38,12 @@ private const val PREVIEW_PX = 720
 enum class LocationProblem { NoPermission, NotFound }
 
 /**
- * A one-time note for the user, shown as a snackbar. SavedOnPhone confirms the automatic save
- * right after a capture; Saved confirms the Save button.
+ * A one-time note for the user. SavedOnPhone confirms the automatic save right after a capture.
+ * SavedClose: Save worked and nothing is left unsaved, so the editor closes and My Observations
+ * says "Draft saved". Saved: Save worked but something was typed while it ran, so the editor
+ * stays open and says "Draft saved" itself. SaveFailed keeps the editor open with an error.
  */
-enum class EditorMessage { SavedOnPhone, Saved, SaveFailed, LocationUpdated }
+enum class EditorMessage { SavedOnPhone, Saved, SavedClose, SaveFailed, LocationUpdated }
 
 /** Everything the Draft editor shows. */
 sealed interface EditorUiState {
@@ -277,13 +279,15 @@ class EditDraftViewModel(
             }
             val savedForm = DraftForm.from(saved) // trimmed, typed coordinates applied
             editState {
+                // Keep anything typed while saving; otherwise show the tidied values.
+                val form = if (it.form == submitted) savedForm else it.form
                 it.copy(
                     saved = saved,
                     savedForm = savedForm,
-                    // Keep anything typed while saving; otherwise show the tidied values.
-                    form = if (it.form == submitted) savedForm else it.form,
+                    form = form,
                     isSaving = false,
-                    message = EditorMessage.Saved,
+                    // Close only when closing loses nothing.
+                    message = if (form == savedForm) EditorMessage.SavedClose else EditorMessage.Saved,
                 )
             }
         }

@@ -185,4 +185,34 @@ class EditDraftViewModelTest {
         assertEquals("", after.editing().form.description)
         assertFalse(after.editing().hasChanges)
     }
+
+    // Save closes the editor (LT8 step 16, fix 2): only when it worked and nothing is left unsaved.
+
+    @Test
+    fun save_withNothingLeftUnsaved_closesTheEditor() {
+        dao.addDraft("a")
+        viewModel.open("a", sessionId = "s1")
+        viewModel.setCategory(WildlifeCategory.Bird)
+
+        viewModel.save()
+
+        assertEquals(EditorMessage.SavedClose, editing.message)
+        assertFalse(editing.hasChanges)
+        assertEquals(WildlifeCategory.Bird, dao.rows.value.single().observation.wildlifeCategory)
+    }
+
+    @Test
+    fun aFailedSave_keepsTheEditorOpen_withItsMessage_andTheTyping() {
+        dao.addDraft("a")
+        viewModel.open("a", sessionId = "s1")
+        viewModel.setDescription("Two on a branch")
+        dao.failSaves = true
+
+        viewModel.save()
+
+        assertEquals(EditorMessage.SaveFailed, editing.message)
+        assertEquals("Two on a branch", editing.form.description)
+        assertTrue(editing.hasChanges)
+        assertTrue(editing.canSave) // Save can be tapped again
+    }
 }

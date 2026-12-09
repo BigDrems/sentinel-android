@@ -1,6 +1,7 @@
 package com.makersphere.biomapleyte
 
 import android.content.Context
+import com.makersphere.biomapleyte.data.local.StartChoice
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -12,4 +13,12 @@ import kotlinx.coroutines.runBlocking
 fun clearDrafts(context: Context) = runBlocking {
     val repository = (context.applicationContext as SentinelApplication).draftRepository
     repository.drafts.first().forEach { repository.delete(it.observation.uuid) }
+}
+
+/**
+ * Forgets that "Get started" was tapped, so the next launch shows Welcome again, as on a fresh
+ * install. Without it, the second test in a run would start on My Observations (StartChoice).
+ */
+fun clearStartChoice(context: Context) {
+    context.getSharedPreferences(StartChoice.FILE, Context.MODE_PRIVATE).edit().clear().commit()
 }

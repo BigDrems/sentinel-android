@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,15 +102,21 @@ private const val NAME_HELP = "Your guess. A Reviewer confirms the species."
 /** Shown once when the editor opens right after a capture: the Draft is already stored. */
 const val DRAFT_SAVED_ON_PHONE_TEXT = "Draft saved on this phone"
 
+/** Confirms the Save button: in My Observations after the editor closes, or in the editor if it stays open. */
+const val DRAFT_SAVED_TEXT = "Draft saved"
+
 /**
  * Edits one local Draft. Saving keeps the same uuid, so it updates the Draft instead of adding one.
  * [justSaved]: opened by the camera right after it saved this Draft; confirms that once.
+ * [onSaved]: Save worked and nothing is left unsaved; the caller closes the editor and confirms
+ * "Draft saved" where the user lands. A failed save keeps the editor open with its message.
  */
 @Composable
 fun DraftEditorScreen(
     draftUuid: String,
     onClose: () -> Unit,
     justSaved: Boolean = false,
+    onSaved: () -> Unit = onClose,
     viewModel: EditDraftViewModel = viewModel(key = "draft-editor", factory = EditDraftViewModel.Factory),
 ) {
     // A new id each time the editor opens; the same id after a rotation (rememberSaveable).
@@ -133,12 +140,19 @@ fun DraftEditorScreen(
 
     val snackbar = remember { SnackbarHostState() }
     val message = editing?.message
+    val saved by rememberUpdatedState(onSaved)
     LaunchedEffect(message) {
         if (message == null) return@LaunchedEffect
+        if (message == EditorMessage.SavedClose) {
+            viewModel.onMessageShown()
+            saved()
+            return@LaunchedEffect
+        }
         snackbar.showSnackbar(
             when (message) {
                 EditorMessage.SavedOnPhone -> DRAFT_SAVED_ON_PHONE_TEXT
-                EditorMessage.Saved -> "Draft saved"
+                EditorMessage.Saved -> DRAFT_SAVED_TEXT
+                EditorMessage.SavedClose -> DRAFT_SAVED_TEXT // handled above
                 EditorMessage.SaveFailed -> "Couldn't save the draft. Try again."
                 EditorMessage.LocationUpdated -> "Location updated. Save to keep it."
             },

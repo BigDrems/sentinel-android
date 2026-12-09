@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
+import com.makersphere.biomapleyte.ui.screens.DRAFT_SAVED_TEXT
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -114,14 +115,16 @@ class JourneyCompatTest {
         compose.waitUntilAtLeastOneExists(hasText("No category yet"), timeoutMillis = 5_000)
         compose.onNodeWithText("No category yet").scrollIfInScrollingPage().assertIsDisplayed().performClick()
 
-        // 6. Editor: choose a category and save
+        // 6. Editor: choose a category and save. Save goes back to My Observations by itself.
         compose.waitUntilAtLeastOneExists(hasText("Bird"), timeoutMillis = 5_000)
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed().assertTouchSize()
         compose.onNodeWithText("Bird").scrollIfInScrollingPage().performClick()
         compose.button("Save").performClick()
-        compose.waitUntilAtLeastOneExists(hasText("Draft saved"), timeoutMillis = 5_000)
-        compose.onNodeWithContentDescription("Back").assertIsDisplayed().assertTouchSize().performClick()
 
-        // 7. Outcome: the Draft with its category in My Observations
+        // 7. Outcome: My Observations says "Draft saved" and lists the Draft with its category
+        compose.waitUntilAtLeastOneExists(hasText(DRAFT_SAVED_TEXT), timeoutMillis = 5_000)
+        compose.onNode(hasText("My Observations") and isHeading()).assertIsDisplayed()
+        compose.onNodeWithText("Edit draft").assertDoesNotExist()
         compose.waitUntilAtLeastOneExists(hasText("Bird"), timeoutMillis = 5_000)
         compose.onNodeWithText("Bird").scrollIfInScrollingPage().assertIsDisplayed()
     }

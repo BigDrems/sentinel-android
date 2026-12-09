@@ -15,6 +15,8 @@
         <exclude domain="database" path="sentinel.db-shm" />
         <exclude domain="database" path="sentinel.db-journal" />
         <exclude domain="file" path="observations/" />
+        <!-- Only "Get started was chosen on this phone" (StartChoice); it stays with this install. -->
+        <exclude domain="sharedpref" path="start_choice.xml" />
     </cloud-backup>
     <!-- allowBackup="false" does not stop this on Android 12+, so these rules are what protect Drafts here. -->
     <device-transfer>
@@ -23,5 +25,7 @@
         <exclude domain="database" path="sentinel.db-shm" />
         <exclude domain="database" path="sentinel.db-journal" />
         <exclude domain="file" path="observations/" />
+        <!-- Only "Get started was chosen on this phone" (StartChoice); it stays with this install. -->
+        <exclude domain="sharedpref" path="start_choice.xml" />
     </device-transfer>
 </data-extraction-rules>

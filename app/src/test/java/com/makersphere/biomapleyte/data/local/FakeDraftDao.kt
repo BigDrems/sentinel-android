@@ -18,10 +18,12 @@ class FakeDraftDao : DraftDao {
     var failReads = false
     var failGets = false
     var failDeletes = false
+    var failSaves = false
 
     private fun diskError() = SQLiteDiskIOException("disk I/O error (test)")
 
     override suspend fun upsertObservation(observation: DraftObservation) {
+        if (failSaves) throw diskError()
         val media = rows.value.find { it.observation.uuid == observation.uuid }?.media.orEmpty()
         rows.value = rows.value.filterNot { it.observation.uuid == observation.uuid } + DraftWithMedia(observation, media)
     }

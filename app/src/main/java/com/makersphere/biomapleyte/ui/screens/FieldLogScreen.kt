@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -70,12 +71,19 @@ import com.makersphere.biomapleyte.ui.theme.Muted
 import com.makersphere.biomapleyte.ui.theme.Paper
 import com.makersphere.biomapleyte.ui.theme.Tint
 import java.time.Instant
+import kotlinx.coroutines.launch
 
-/** "My Observations": the Drafts saved on this phone, newest first. A bottom-bar tab, so no back arrow. */
+/**
+ * "My Observations": the Drafts saved on this phone, newest first. A bottom-bar tab, so no back arrow.
+ * [draftSaved]: the editor just closed itself after a successful Save; say "Draft saved" once,
+ * then call [onDraftSavedShown].
+ */
 @Composable
 fun FieldLogScreen(
     onCapture: () -> Unit,
     onOpenDraft: (uuid: String) -> Unit,
+    draftSaved: Boolean = false,
+    onDraftSavedShown: () -> Unit = {},
     viewModel: FieldLogViewModel = viewModel(factory = FieldLogViewModel.Factory),
 ) {
     // Listens to the Drafts only while this screen is visible, and redraws when they change.
@@ -92,6 +100,8 @@ fun FieldLogScreen(
         onMessageShown = viewModel::onMessageShown,
         cachedThumbnail = viewModel::cachedThumbnail,
         loadThumbnail = viewModel::thumbnail,
+        draftSaved = draftSaved,
+        onDraftSavedShown = onDraftSavedShown,
     )
 }
 
@@ -113,6 +123,8 @@ internal fun FieldLogContent(
     onMessageShown: () -> Unit,
     cachedThumbnail: (DraftMedia) -> ImageBitmap?,
     loadThumbnail: suspend (DraftMedia) -> ImageBitmap?,
+    draftSaved: Boolean = false,
+    onDraftSavedShown: () -> Unit = {},
 ) {
     // The uuid of the Draft waiting for "Delete?" to be answered. Saveable = survives rotation.
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
@@ -126,6 +138,17 @@ internal fun FieldLogContent(
         val result = snackbar.showSnackbar(DELETE_FAILED_TEXT, actionLabel = "Retry")
         messageShown()
         if (result == SnackbarResult.ActionPerformed) retryDelete(failed.uuid)
+    }
+
+    // "Draft saved" after the editor closed itself. Marked as shown first, so it is said once even
+    // if the user opens a Draft before it fades; the snackbar runs in its own coroutine, which
+    // that change doesn't cancel.
+    val scope = rememberCoroutineScope()
+    val savedShown by rememberUpdatedState(onDraftSavedShown)
+    LaunchedEffect(draftSaved) {
+        if (!draftSaved) return@LaunchedEffect
+        savedShown()
+        scope.launch { snackbar.showSnackbar(DRAFT_SAVED_TEXT) }
     }
 
     Box(Modifier.fillMaxSize().background(Paper)) {
