@@ -18,8 +18,17 @@ local.properties
 .kotlin/
 
 # Signing material: never commit keys, certificates, or their passwords.
+# The LT8 handout's android/app/ is this repository's app/ module; both paths are covered.
 *.jks
 *.keystore
 *.p12
+*.pem
 keystore.properties
-/app/upload_certificate.pem
+key.properties
+# The release signing file lives outside every repository; never copy it in.
+*signing*.properties
+# Credentials files in the app module folder (not in src/, so code like CredentialSignIn.kt is unaffected)
+/app/*credential*
+/app/*Credential*
+/android/app/*credential*
+/android/app/*Credential*

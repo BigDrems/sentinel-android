@@ -1,7 +1,67 @@
+import java.security.MessageDigest
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.util.jar.JarFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Release signing (LT8 Milestone 5). The upload keystore and its exported certificate sit in
+// android/app/ (git-ignored). The passwords are never in this repository: they are read from a
+// private file outside every repository, whose path is in the user environment variable
+// BIOMAP_SIGNING_PROPERTIES (or -Pbiomap.signing.file=<path>). The file holds plain lines:
+//   storePassword=<keystore password>
+//   keyPassword=<key password; leave empty to use the keystore password (PKCS12)>
+// Debug builds, tests and lint never read it. See sentinel-specs/planning/android-lt8-milestone-5-record.md.
+// ---------------------------------------------------------------------------------------------
+val releaseKeystore: File = rootProject.file("android/app/release-key.p12")
+val uploadCertificate: File = rootProject.file("android/app/upload_certificate.pem")
+val releaseKeyAlias = "release"
+
+/** Only builds that package a release read the secrets; every other build (tests, lint, debug) leaves them alone. */
+val releasePackagingRequested: Boolean = gradle.startParameter.taskNames.any { requested ->
+    requested.substringAfterLast(':') in
+        setOf("bundleRelease", "assembleRelease", "packageRelease", "signReleaseBundle", "installRelease", "build", "assemble", "bundle")
+}
+
+/** `key=value` lines, read literally (no escapes), so any password character works. */
+fun readPlainSettings(file: File): Map<String, String> =
+    file.readText(Charsets.UTF_8).removePrefix("\uFEFF").lineSequence()
+        .map { it.trimEnd('\r') }
+        .filter { it.isNotBlank() && !it.trimStart().startsWith("#") }
+        .mapNotNull { line ->
+            val at = line.indexOf('=')
+            if (at <= 0) null else line.substring(0, at).trim() to line.substring(at + 1).trim()
+        }
+        .toMap()
+
+class ReleaseSecrets(val storePassword: String, val keyPassword: String) {
+    override fun toString() = "ReleaseSecrets(hidden)" // never printed
+}
+
+/** The secrets, or why they can't be used. Never includes a password in the message. */
+val releaseSigning: Pair<ReleaseSecrets?, String?> = run {
+    if (!releasePackagingRequested) return@run null to "To sign a release, run :app:bundleRelease or :app:assembleRelease."
+    val setUp = "Release signing needs the private file described in app/build.gradle.kts " +
+        "(see sentinel-specs/planning/android-lt8-milestone-5-record.md). Debug builds and tests don't."
+    val path = providers.gradleProperty("biomap.signing.file")
+        .orElse(providers.environmentVariable("BIOMAP_SIGNING_PROPERTIES")).orNull
+    when {
+        !releaseKeystore.isFile -> null to "Upload keystore not found at ${releaseKeystore.path}. $setUp"
+        path.isNullOrBlank() -> null to "BIOMAP_SIGNING_PROPERTIES is not set (restart Android Studio or the terminal after setting it). $setUp"
+        !File(path).isFile -> null to "The signing file named by BIOMAP_SIGNING_PROPERTIES does not exist: $path. $setUp"
+        else -> {
+            val settings = readPlainSettings(File(path))
+            val storePassword = settings["storePassword"].orEmpty()
+            val keyPassword = settings["keyPassword"].orEmpty().ifEmpty { storePassword }
+            if (storePassword.isEmpty()) null to "storePassword is empty in $path. $setUp"
+            else ReleaseSecrets(storePassword, keyPassword) to null
+        }
+    }
 }
 
 android {
@@ -20,8 +80,21 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = releaseKeystore
+            storeType = "pkcs12"
+            keyAlias = releaseKeyAlias
+            releaseSigning.first?.let { secrets ->
+                storePassword = secrets.storePassword
+                keyPassword = secrets.keyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -40,6 +113,55 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 }
+
+// Stops a release package early, with a clear message, when the signing secrets are missing.
+// Marked incompatible with the configuration cache, so Gradle stores nothing from a release
+// build (the cache would otherwise hold the signing passwords).
+val checkReleaseSigning = tasks.register("checkReleaseSigning") {
+    group = "release"
+    description = "Fails with a clear message when the release signing secrets are missing."
+    val problem = releaseSigning.second
+    notCompatibleWithConfigurationCache("Release signing reads private passwords; nothing from it may be cached.")
+    doLast {
+        if (problem != null) throw GradleException(problem)
+        logger.lifecycle("Release signing: keystore ${releaseKeystore.name}, alias $releaseKeyAlias, secrets found (not shown).")
+    }
+}
+
+// Checks that the AAB is signed with the upload key, by comparing its signer certificate with
+// the exported certificate android/app/upload_certificate.pem.
+val verifyReleaseSignature = tasks.register("verifyReleaseSignature") {
+    group = "release"
+    description = "Fails unless app-release.aab is signed with the certificate in android/app/upload_certificate.pem."
+    val bundle = layout.buildDirectory.file("outputs/bundle/release/app-release.aab")
+    val certificateFile = uploadCertificate
+    notCompatibleWithConfigurationCache("Part of the release signing build.")
+    doLast {
+        fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(":") { "%02X".format(it) }
+        val expected = certificateFile.inputStream().use {
+            CertificateFactory.getInstance("X.509").generateCertificate(it) as X509Certificate
+        }
+        val signers = mutableSetOf<String>()
+        var unsigned = 0
+        JarFile(bundle.get().asFile, true).use { jar ->
+            for (entry in jar.entries().asSequence().filter { !it.isDirectory && !it.name.startsWith("META-INF/") }) {
+                jar.getInputStream(entry).use { it.readBytes() } // reading checks the signature
+                val certificates = entry.codeSigners?.map { it.signerCertPath.certificates.first() }.orEmpty()
+                if (certificates.isEmpty()) unsigned++
+                certificates.forEach { signers += sha256(it.encoded) }
+            }
+        }
+        val want = sha256(expected.encoded)
+        if (unsigned > 0 || signers != setOf(want)) {
+            throw GradleException("app-release.aab is not signed with upload_certificate.pem only (unsigned entries: $unsigned, signers: $signers, expected: $want).")
+        }
+        logger.lifecycle("app-release.aab is signed with upload_certificate.pem (SHA-256 $want).")
+    }
+}
+
+tasks.matching { it.name == "signReleaseBundle" || it.name == "packageRelease" }.configureEach { dependsOn(checkReleaseSigning) }
+tasks.matching { it.name == "preReleaseBuild" && releasePackagingRequested }.configureEach { dependsOn(checkReleaseSigning) }
+tasks.matching { it.name == "bundleRelease" }.configureEach { finalizedBy(verifyReleaseSignature) }
 
 // Room writes a description of each database version here. Commit it: migrations need it later.
 ksp {
