@@ -98,6 +98,7 @@ android {
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                // Extra R8 rules are in src/main/keepRules/*.keep; each file says why it exists.
             }
         }
     }

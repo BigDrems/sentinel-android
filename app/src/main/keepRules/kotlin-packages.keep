@@ -1,0 +1,6 @@
+# R8 9.5.29 (AGP 9.5.1) moved parts of Kotlin multi-file classes out of their package while a package-private
+# part they inherit from stayed behind: kotlin.collections.CollectionsKt__IteratorsJVMKt, and also parts of
+# kotlinx.coroutines.flow.FlowKt. The release app then crashed on every launch with IllegalAccessError
+# (LT8 Milestone 5, 2026-12-09, SM-A176B). Keeping Kotlin's and kotlinx's classes in their own packages
+# prevents that; they are still shrunk, optimized and renamed.
+-keeppackagenames kotlin.**,kotlinx.**
