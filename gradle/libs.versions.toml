@@ -2,8 +2,11 @@
 agp = "9.5.1"
 coreKtx = "1.10.1"
 junit = "4.13.2"
-junitVersion = "1.1.5"
-espressoCore = "3.5.1"
+# Device-test libraries. Espresso 3.5.1 called the hidden InputManager.getInstance(), which Android 17
+# removed: every Compose device test failed on the SM-A176B (A1 D1, 2026-12-10). Bumped to the current
+# stable 3.7.0 / 1.3.0 (test-only; nothing ships in the app). Confirmed only once D1 passes on the phone.
+junitVersion = "1.3.0"
+espressoCore = "3.7.0"
 activityCompose = "1.8.0"
 # One version for every androidx.lifecycle artifact: mixed versions resolve to the highest anyway and hide which one ships.
 lifecycle = "2.9.4"
@@ -16,6 +19,11 @@ playServicesLocation = "21.4.0"
 room = "2.8.5"
 ksp = "2.3.15"
 robolectric = "4.18.1"
+# Sign in with Google (A1). credentials and credentials-play-services-auth move together.
+# googleid stays at 1.2.0: 1.2.1 is compiled with Kotlin metadata 2.4, which Kotlin 2.2.10 can't
+# read (1.2.0 uses 2.1). Upgrade googleid only together with Kotlin. See sentinel-specs/planning/android-a1-record.md.
+credentials = "1.6.0"
+googleid = "1.2.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -42,6 +50,9 @@ play-services-location = { group = "com.google.android.gms", name = "play-servic
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+googleid = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleid" }
 
 [plugins]
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }

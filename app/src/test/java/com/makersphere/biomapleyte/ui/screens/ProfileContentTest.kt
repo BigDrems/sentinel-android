@@ -2,6 +2,7 @@ package com.makersphere.biomapleyte.ui.screens
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.hasContentDescription
@@ -69,5 +70,62 @@ class ProfileContentTest {
 
         assertEquals(1, fieldLog)
         assertEquals(1, privacy)
+    }
+
+    // ---- Account (A1) ----
+
+    private fun showAccount(
+        account: ProfileAccount,
+        onSignIn: () -> Unit = {},
+        onReviewConsent: () -> Unit = {},
+        onSignOut: () -> Unit = {},
+    ) = compose.setContent {
+        ProfileContent(1, {}, {}, account = account, onSignIn = onSignIn, onReviewConsent = onReviewConsent, onSignOut = onSignOut)
+    }
+
+    @Test
+    fun signedOut_withSignInSetUp_offersSignIn() {
+        var taps = 0
+        showAccount(ProfileAccount.NotSignedIn(signInAvailable = true), onSignIn = { taps++ })
+
+        compose.onNodeWithText(PROFILE_SIGN_IN_DETAIL).assertIsDisplayed()
+        compose.onNodeWithText(GOOGLE_SIGN_IN_LABEL, ignoreCase = true).performClick()
+        assertEquals(1, taps)
+        compose.onNodeWithText(PROFILE_SIGN_OUT).assertDoesNotExist()
+    }
+
+    @Test
+    fun signedOut_afterTheSessionEnded_saysSignInAgain() {
+        showAccount(ProfileAccount.NotSignedIn(signInAvailable = true, sessionEnded = true))
+        compose.onNodeWithText(PROFILE_SESSION_ENDED_DETAIL).assertIsDisplayed()
+    }
+
+    @Test
+    fun signedIn_showsTheServerName_andConsentNeeded() {
+        var reviews = 0
+        showAccount(ProfileAccount.SignedIn("Maria Clara", ConsentStatus.Needed), onReviewConsent = { reviews++ })
+
+        compose.onNodeWithText("Maria Clara").assertIsDisplayed()
+        compose.onNodeWithText(PROFILE_SIGNED_IN_DETAIL).assertIsDisplayed()
+        compose.onNodeWithText(PROFILE_CONSENT_NEEDED).performClick()
+        assertEquals(1, reviews)
+        compose.onNodeWithText(GOOGLE_SIGN_IN_LABEL, ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun signOut_asksFirst_thenSignsOut() {
+        var signOuts = 0
+        showAccount(ProfileAccount.SignedIn("Maria", ConsentStatus.Current), onSignOut = { signOuts++ })
+
+        compose.onNodeWithText(PROFILE_CONSENT_CURRENT).assertIsDisplayed()
+        compose.onNodeWithText(PROFILE_SIGN_OUT).performClick()
+        compose.onNodeWithText(PROFILE_SIGN_OUT_CONFIRM_TEXT).assertIsDisplayed()
+        assertEquals("nothing happens before the confirm", 0, signOuts)
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, signOuts)
+
+        compose.onNodeWithText(PROFILE_SIGN_OUT).performClick()
+        compose.onAllNodesWithText(PROFILE_SIGN_OUT)[1].performClick() // the dialog's button
+        assertEquals(1, signOuts)
     }
 }

@@ -14,12 +14,17 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.makersphere.biomapleyte.config.FeatureFlags
+import com.makersphere.biomapleyte.data.account.ProfileState
 import com.makersphere.biomapleyte.data.local.StartChoice
 import com.makersphere.biomapleyte.navigation.HomeRoute
 import com.makersphere.biomapleyte.navigation.Navigator
@@ -30,16 +35,17 @@ import com.makersphere.biomapleyte.ui.components.SentinelBottomBar
 import com.makersphere.biomapleyte.ui.components.WelcomeBrown
 import com.makersphere.biomapleyte.ui.screens.AnalysisScreen
 import com.makersphere.biomapleyte.ui.screens.CaptureScreen
+import com.makersphere.biomapleyte.ui.screens.ConsentScreen
 import com.makersphere.biomapleyte.ui.screens.DetailScreen
 import com.makersphere.biomapleyte.ui.screens.DraftEditorScreen
 import com.makersphere.biomapleyte.ui.screens.FeedScreen
 import com.makersphere.biomapleyte.ui.screens.FieldLogScreen
 import com.makersphere.biomapleyte.ui.screens.GuideScreen
 import com.makersphere.biomapleyte.ui.screens.LeaderboardScreen
-import com.makersphere.biomapleyte.ui.screens.LoginScreen
 import com.makersphere.biomapleyte.ui.screens.MapScreen
 import com.makersphere.biomapleyte.ui.screens.PrivacyNoticeScreen
 import com.makersphere.biomapleyte.ui.screens.ProfileScreen
+import com.makersphere.biomapleyte.ui.screens.SignInScreen
 import com.makersphere.biomapleyte.ui.screens.SpeciesScreen
 import com.makersphere.biomapleyte.ui.screens.WelcomeScreen
 import com.makersphere.biomapleyte.ui.theme.CardWhite
@@ -50,9 +56,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Read once per launch: a one-line file, so reading it here doesn't delay the first frame.
+        // Read once per launch: one-line files, so reading them here doesn't delay the first frame.
         val startChoice = StartChoice(this)
-        val startAtHome = startChoice.localStartChosen
+        val app = application as SentinelApplication
+        // Someone who signed in has passed Welcome too. Only the session file's existence is
+        // checked here; nothing is decrypted on the main thread.
+        val startAtHome = startChoice.localStartChosen || app.sessionStore.hasSession()
+        // A new launch (not a rotation): if someone is signed in, check their Consent in the
+        // background, so a new Privacy Notice is noticed (A1-2).
+        if (savedInstanceState == null) app.accountRepository.refreshInBackground()
         setContent {
             SentinelTheme {
                 SentinelApp(startAtHome = startAtHome, onLocalStartChosen = startChoice::chooseLocalStart)
@@ -79,6 +91,35 @@ fun SentinelApp(startAtHome: Boolean = false, onLocalStartChosen: () -> Unit = {
     // Saveable: a rotation in between doesn't lose it.
     var draftSavedNotice by rememberSaveable { mutableStateOf(false) }
 
+    // Each opening of sign-in and Consent gets its own ViewModel (and saved form); a rotation
+    // keeps the same one. Saveable, so a rotation doesn't count as a new opening.
+    var signInOpening by rememberSaveable { mutableIntStateOf(0) }
+    var consentOpening by rememberSaveable { mutableIntStateOf(0) }
+    fun openSignIn() {
+        signInOpening++
+        nav.go(Route.Login)
+    }
+    fun openConsent() {
+        consentOpening++
+        nav.go(Route.Consent)
+    }
+
+    // When the server says Consent is missing or outdated (first sign-in, or a new Privacy
+    // Notice), open Consent once per launch. Never over the camera, the editor or sign-in.
+    val app = LocalContext.current.applicationContext as SentinelApplication
+    val profile by app.accountRepository.profile.collectAsStateWithLifecycle()
+    var consentPrompted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(current) { if (current == Route.Consent) consentPrompted = true }
+    LaunchedEffect(profile, current) {
+        val loaded = profile as? ProfileState.Loaded ?: return@LaunchedEffect
+        val busy = current == Route.Welcome || current == Route.Login || current == Route.Consent ||
+            current == Route.Capture || current is Route.DraftEditor
+        if (!loaded.profile.consentCurrent && !consentPrompted && !busy) {
+            consentPrompted = true
+            openConsent()
+        }
+    }
+
     // Color behind the status bar (top) and gesture bar (bottom)
     val topColor = when (current) {
         Route.Welcome, Route.Profile -> WelcomeBrown
@@ -104,10 +145,31 @@ fun SentinelApp(startAtHome: Boolean = false, onLocalStartChosen: () -> Unit = {
                         onLocalStartChosen() // later launches skip Welcome
                         nav.reset(HomeRoute)
                     },
-                    onHaveAccount = { nav.go(Route.Login) },
+                    onSignIn = ::openSignIn,
                 )
-                // Sign-in is shown but disabled until the API has sign-in routes.
-                Route.Login -> LoginScreen(onBack = { nav.back() })
+                // Sign in with Google (A1). Disabled when this build isn't set up for sign-in.
+                Route.Login -> SignInScreen(
+                    onBack = { nav.back() },
+                    onSignedIn = { needsConsent ->
+                        nav.reset(HomeRoute)
+                        if (needsConsent) openConsent()
+                    },
+                    onAlreadySignedIn = { if (nav.current == Route.Login) nav.reset(HomeRoute) },
+                    openingKey = signInOpening.toString(),
+                )
+                // Back or "Not now" keeps the user signed in; local capture still works without Consent.
+                Route.Consent -> ConsentScreen(
+                    onBack = { nav.back() },
+                    onDone = { nav.reset(HomeRoute) },
+                    onSignInAgain = {
+                        nav.reset(HomeRoute)
+                        openSignIn()
+                    },
+                    // The in-app Privacy Notice (the web app isn't deployed yet). Back returns to
+                    // this same Consent opening, so the form is still filled in.
+                    onReadNotice = { nav.go(Route.PrivacyNotice) },
+                    openingKey = consentOpening.toString(),
+                )
                 // Map, Guide, Detail and Species are unreachable while Explore is off.
                 Route.Map -> if (FeatureFlags.EXPLORE_ENABLED) MapScreen(onOpenSighting = { id -> nav.go(Route.Detail(id)) })
                 // Unreachable while community is off: the Navigator never opens it.
@@ -119,6 +181,8 @@ fun SentinelApp(startAtHome: Boolean = false, onLocalStartChosen: () -> Unit = {
                 Route.Profile -> ProfileScreen(
                     onFieldLog = { nav.reset(Route.FieldLog) }, // switches to the My Observations tab
                     onPrivacyNotice = { nav.go(Route.PrivacyNotice) },
+                    onSignIn = ::openSignIn,
+                    onReviewConsent = ::openConsent,
                 )
                 Route.Capture -> CaptureScreen(
                     onClose = { nav.back() },

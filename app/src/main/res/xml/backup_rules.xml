@@ -16,4 +16,6 @@
     <exclude domain="file" path="observations/" />
     <!-- Only "Get started was chosen on this phone" (StartChoice); it stays with this install. -->
     <exclude domain="sharedpref" path="start_choice.xml" />
+    <!-- The signed-in session (AuthSession / SessionStore): encrypted with a key that never leaves this phone. -->
+    <exclude domain="sharedpref" path="auth_session.xml" />
 </full-backup-content>

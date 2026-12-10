@@ -9,6 +9,17 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Sign-in (A1): Supabase Auth and the BioMap Leyte API. Added with the first real network
+         feature (audit O-6). No ACCESS_NETWORK_STATE: a failed request is how "offline" is detected. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Credential Manager depends on androidx.biometric, whose manifest adds these two. Google
+         ID-token sign-in never uses biometrics, so they are removed (least privilege). -->
+    <uses-permission
+        android:name="android.permission.USE_BIOMETRIC"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.USE_FINGERPRINT"
+        tools:node="remove" />
 
     <application
         android:name=".SentinelApplication"

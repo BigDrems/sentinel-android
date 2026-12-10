@@ -2,8 +2,10 @@ package com.makersphere.biomapleyte.ui.screens
 
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,7 +29,7 @@ class OnboardingScreensTest {
 
     @Test
     fun welcome_showsPublicNameNotCodeName() {
-        compose.setContent { WelcomeScreen(onGetStarted = {}, onHaveAccount = {}) }
+        compose.setContent { WelcomeScreen(onGetStarted = {}, onSignIn = {}) }
 
         compose.onNodeWithText("BioMap Leyte").assertIsDisplayed()
         compose.onNodeWithText("Sentinel").assertDoesNotExist()
@@ -36,14 +38,14 @@ class OnboardingScreensTest {
     @Test
     fun welcome_buttonsCallTheirOwnCallbacks() {
         var started = 0
-        var haveAccount = 0
-        compose.setContent { WelcomeScreen(onGetStarted = { started++ }, onHaveAccount = { haveAccount++ }) }
+        var signIn = 0
+        compose.setContent { WelcomeScreen(onGetStarted = { started++ }, onSignIn = { signIn++ }) }
 
         compose.onNodeWithText("Get started", ignoreCase = true).performClick()
-        compose.onNodeWithText("I already have an account").performClick()
+        compose.onNodeWithText(GOOGLE_SIGN_IN_LABEL).performClick()
 
         assertEquals(1, started)
-        assertEquals(1, haveAccount)
+        assertEquals(1, signIn)
     }
 
     // ---- Sign in ----
@@ -82,5 +84,56 @@ class OnboardingScreensTest {
         compose.onNode(hasContentDescription("Back")).assertHasClickAction().performClick()
 
         assertEquals(1, back)
+    }
+
+    // ---- Sign in, set up (A1) ----
+
+    @Test
+    fun login_whenSetUp_hasAnEnabledGoogleButton_andNoUnavailableNotice() {
+        var taps = 0
+        compose.setContent { LoginScreen(onBack = {}, signInAvailable = true, onSignIn = { taps++ }) }
+
+        compose.onNodeWithText(GOOGLE_SIGN_IN_LABEL, ignoreCase = true).assertIsEnabled().performClick()
+        compose.onNodeWithText(SIGN_IN_UNAVAILABLE_TITLE).assertDoesNotExist()
+        compose.onNodeWithText(SIGN_IN_INTRO).assertIsDisplayed()
+        assertEquals(1, taps)
+    }
+
+    @Test
+    fun login_whileWorking_saysWhichStep_andTheButtonWaits() {
+        compose.setContent { LoginScreen(onBack = {}, signInAvailable = true, state = SignInUiState.Working(SignInStep.CheckingAccount)) }
+
+        compose.onNodeWithText("Checking your account…").assertIsDisplayed()
+        compose.onNodeWithText(GOOGLE_SIGN_IN_LABEL, ignoreCase = true).assertIsNotEnabled()
+    }
+
+    @Test
+    fun login_problem_showsItsWords_andTryAgain() {
+        var retries = 0
+        compose.setContent {
+            LoginScreen(onBack = {}, signInAvailable = true, state = SignInUiState.Problem(SignInProblem.NoGoogleAccount), onRetry = { retries++ })
+        }
+
+        compose.onNodeWithText(signInProblemText(SignInProblem.NoGoogleAccount).first).assertIsDisplayed()
+        compose.onNodeWithText("Try again", ignoreCase = true).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun login_debugDetail_onlyInDebugBuilds() {
+        compose.setContent {
+            LoginScreen(onBack = {}, signInAvailable = true, state = SignInUiState.Problem(SignInProblem.GoogleFailed, "GetCredentialUnknownException"), showDebugDetail = false)
+        }
+        compose.onNode(hasText("GetCredentialUnknownException", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun login_whenSetUp_stillHasNoEmailPasswordSignUpOrGuestOptions() {
+        compose.setContent { LoginScreen(onBack = {}, signInAvailable = true) }
+
+        listOf(
+            "Email", "Password", "Sign up", "Log in", "Create account",
+            "Forgot password?", "Continue with Google", "Explore as guest",
+        ).forEach { compose.onNodeWithText(it, ignoreCase = true).assertDoesNotExist() }
     }
 }

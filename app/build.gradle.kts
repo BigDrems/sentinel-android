@@ -64,6 +64,55 @@ val releaseSigning: Pair<ReleaseSecrets?, String?> = run {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Public sign-in settings (A1). They live in gradle.properties (biomap.*), not in Kotlin, and are
+// copied into BuildConfig; config/AppConfig.kt is the only reader. They are public by design,
+// but they are checked here so a typo or a pasted secret fails the build instead of shipping.
+// ---------------------------------------------------------------------------------------------
+fun publicSetting(name: String): String = providers.gradleProperty(name).orNull?.trim().orEmpty()
+
+/** Refuses characters that would break the generated Java string or hide a second value. */
+fun checkPlain(name: String, value: String) {
+    if (value.any { it == '"' || it == '\\' || it.isWhitespace() || it.isISOControl() }) {
+        throw GradleException("$name contains a quote, backslash, space or control character.")
+    }
+}
+
+/** An https:// base URL without a trailing slash, or "" when [required] is false and it is unset. */
+fun httpsBaseUrl(name: String, required: Boolean): String {
+    val value = publicSetting(name).trimEnd('/')
+    if (value.isEmpty()) {
+        if (required) throw GradleException("$name is missing from gradle.properties.")
+        return ""
+    }
+    checkPlain(name, value)
+    if (!value.startsWith("https://") || value.length <= "https://".length) {
+        throw GradleException("$name must be an https:// URL (cleartext http is blocked on the phone).")
+    }
+    return value
+}
+
+val supabaseUrl = httpsBaseUrl("biomap.supabaseUrl", required = true)
+val supabasePublishableKey = publicSetting("biomap.supabasePublishableKey").also { key ->
+    checkPlain("biomap.supabasePublishableKey", key)
+    // A secret (service-role) key bypasses every database rule. It must never reach a phone.
+    if (key.startsWith("sb_secret_") || key.contains("service_role")) {
+        throw GradleException("biomap.supabasePublishableKey holds a SECRET key. Use the sb_publishable_ key; never ship a secret.")
+    }
+    if (!key.startsWith("sb_publishable_")) {
+        throw GradleException("biomap.supabasePublishableKey must be the project's sb_publishable_ key.")
+    }
+}
+val googleWebClientId = publicSetting("biomap.googleWebClientId").also { id ->
+    checkPlain("biomap.googleWebClientId", id)
+    if (!id.endsWith(".apps.googleusercontent.com")) {
+        throw GradleException("biomap.googleWebClientId must be the Web OAuth client ID (…apps.googleusercontent.com).")
+    }
+}
+// Blank = sign-in switched off (the button stays disabled), so these two are optional.
+val apiBaseUrl = httpsBaseUrl("biomap.apiBaseUrl", required = false)
+val webBaseUrl = httpsBaseUrl("biomap.webBaseUrl", required = false)
+
 android {
     namespace = "com.makersphere.biomapleyte"
     compileSdk {
@@ -78,6 +127,13 @@ android {
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Public sign-in settings, checked above. Read only through config/AppConfig.kt.
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+        buildConfigField("String", "WEB_BASE_URL", "\"$webBaseUrl\"")
     }
 
     signingConfigs {
@@ -108,6 +164,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // Off by default in AGP 9; carries the public sign-in settings above.
+        buildConfig = true
     }
     testOptions {
         // Robolectric needs the merged manifest to open the empty activity Compose UI tests draw in.
@@ -180,6 +238,11 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    // Sign in with Google (A1): Credential Manager shows Google's account popup and returns an ID token.
+    // play-services-auth is the Google provider on Android 8–13; googleid holds the Google option and credential.
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
     // Reads photo rotation (EXIF) the same way on every Android version; see PhotoDecoding.kt.
     implementation(libs.androidx.exifinterface)
     implementation(libs.androidx.lifecycle.runtime.ktx)

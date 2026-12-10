@@ -158,4 +158,32 @@ class NavigatorTest {
         nav.systemBack()
         assertEquals(Route.FieldLog, nav.current)
     }
+
+    @Test
+    fun consent_isAlwaysReachable_andBackReturnsWhereItWasOpened() {
+        assertTrue(Route.Consent.isEnabled)
+
+        // After sign-in: home, then Consent on top.
+        val afterSignIn = Navigator(listOf(Route.Welcome, Route.Login))
+        afterSignIn.reset(HomeRoute)
+        afterSignIn.go(Route.Consent)
+        afterSignIn.systemBack()
+        assertEquals(listOf<Route>(Route.FieldLog), afterSignIn.stack.toList())
+
+        // From Profile ("Consent needed").
+        val fromProfile = Navigator(Route.Profile)
+        fromProfile.go(Route.Consent)
+        fromProfile.systemBack()
+        assertEquals(Route.Profile, fromProfile.current)
+    }
+
+    @Test
+    fun signIn_isReachableFromProfile_afterGetStarted() {
+        val nav = Navigator(Route.FieldLog) // a later launch after "Get started"
+        nav.reset(Route.Profile)
+        nav.go(Route.Login)
+        assertEquals(Route.Login, nav.current)
+        nav.systemBack()
+        assertEquals(Route.Profile, nav.current)
+    }
 }

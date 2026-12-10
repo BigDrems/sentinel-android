@@ -32,8 +32,15 @@ sealed interface Route : Serializable {
     data class DraftEditor(val draftUuid: String, val justSaved: Boolean = false) : Route
     data object Leaderboard : Route
 
-    /** Placeholder until the app shows the server's current Privacy Notice. */
+    /** The Privacy Notice text inside the app (data/legal/PrivacyNoticeV1), from Profile or Consent. */
     data object PrivacyNotice : Route
+
+    /**
+     * Contributor Consent (A1): accept the current Privacy Notice and CC BY-NC 4.0, set the
+     * display name and attribution. Opened after sign-in, from Profile, or once per launch when
+     * the server says Consent is missing or outdated.
+     */
+    data object Consent : Route
 }
 
 /** False for pages that are switched off (see FeatureFlags). The Navigator never opens them. */

@@ -132,9 +132,23 @@ class StartAndBackTest {
     @Test
     fun back_stillClosesSignIn() {
         launch()
-        compose.onNodeWithText("I already have an account").performScrollTo().performClick()
+        compose.onNodeWithText("Sign in with Google").performScrollTo().performClick()
         compose.waitUntilAtLeastOneExists(hasText("Sign in"), timeoutMillis = 5_000)
         systemBack()
         compose.onNodeWithText("Get started", ignoreCase = true).assertExists()
+    }
+
+    @Test
+    fun afterGetStarted_profileOffersSignIn_andBackReturnsToProfile() {
+        launch()
+        getStarted()
+        compose.onNodeWithText("Profile").performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Not signed in"), timeoutMillis = 5_000)
+
+        compose.onNodeWithText("Sign in with Google", ignoreCase = true).performScrollTo().performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Sign in") and isHeading(), timeoutMillis = 5_000)
+        systemBack()
+
+        compose.waitUntilAtLeastOneExists(hasText("Not signed in"), timeoutMillis = 5_000)
     }
 }

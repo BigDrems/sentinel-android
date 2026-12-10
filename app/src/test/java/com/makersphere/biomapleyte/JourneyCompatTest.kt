@@ -86,8 +86,8 @@ class JourneyCompatTest {
         RuntimeEnvironment.setFontScale(fontScale)
         scenario = ActivityScenario.launch(MainActivity::class.java)
 
-        // 1. Welcome: both ways in are reachable (sign-in is shown, disabled for now); Get started
-        compose.button("I already have an account")
+        // 1. Welcome: both ways in are reachable (Sign in with Google, and local-only Get started)
+        compose.button("Sign in with Google")
         compose.button("Get started").performClick()
 
         // 2. My Observations, empty
