@@ -24,6 +24,10 @@ sealed interface ProfileState {
     data class Failed(val error: AccountError) : ProfileState
 }
 
+interface ConsentStatusProvider {
+    suspend fun currentConsent(): ApiResult<Boolean>
+}
+
 /** Why an account call didn't work, sorted by what the user can do about it. */
 enum class AccountProblem {
     /** No network at all (airplane mode, Wi-Fi and data off). The only case worded "No connection". */
@@ -91,7 +95,7 @@ class AccountRepository(
     private val api: SentinelApi,
     private val scope: CoroutineScope,
     private val clearGoogleState: suspend () -> Unit = {},
-) {
+) : ConsentStatusProvider {
     private val _profile = MutableStateFlow<ProfileState>(ProfileState.NotLoaded)
     val profile: StateFlow<ProfileState> = _profile.asStateFlow()
 
@@ -138,6 +142,13 @@ class AccountRepository(
     suspend fun currentProfile(): ApiResult<UserProfile> {
         (profile.value as? ProfileState.Loaded)?.let { return ApiResult.Success(it.profile, OpCodes.PROFILE_OK) }
         return refreshProfile()
+    }
+
+    override suspend fun currentConsent(): ApiResult<Boolean> = when (val result = currentProfile()) {
+        is ApiResult.Success -> ApiResult.Success(result.data.consentCurrent, result.opCode)
+        is ApiResult.Failure -> result
+        is ApiResult.NetworkError -> result
+        is ApiResult.Malformed -> result
     }
 
     /** At app start: if someone is signed in, check their Consent in the background. */

@@ -67,7 +67,10 @@ sealed interface EditorUiState {
     ) : EditorUiState {
         val errors: DraftFormErrors get() = validate(form)
         val hasChanges: Boolean get() = form != savedForm
-        val canSave: Boolean get() = !isSaving && !isLocating && errors.isValid
+        val canSave: Boolean
+            get() = !isSaving && !isLocating && errors.isValid &&
+                saved.syncState != com.makersphere.biomapleyte.data.local.SyncState.SYNCING &&
+                saved.syncState != com.makersphere.biomapleyte.data.local.SyncState.SYNCED
         val status: String get() = formStatusText(form, saved, media)
     }
 }
@@ -274,7 +277,11 @@ class EditDraftViewModel(
                 return@launch
             }
             if (saved == null) {
-                _uiState.value = EditorUiState.NotFound // deleted while it was open
+                if (repository.getDraft(state.saved.uuid) == null) {
+                    _uiState.value = EditorUiState.NotFound
+                } else {
+                    editState { it.copy(isSaving = false, message = EditorMessage.SaveFailed) }
+                }
                 return@launch
             }
             val savedForm = DraftForm.from(saved) // trimmed, typed coordinates applied

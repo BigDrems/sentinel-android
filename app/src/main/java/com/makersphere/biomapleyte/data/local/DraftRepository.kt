@@ -27,6 +27,30 @@ class DraftRepository(private val dao: DraftDao, private val filesDir: File) {
 
     suspend fun getDraft(uuid: String): DraftWithMedia? = dao.getDraft(uuid)
 
+    suspend fun syncCandidates(): List<DraftWithMedia> = dao.syncCandidates()
+
+    suspend fun setSyncState(
+        uuid: String,
+        state: SyncState,
+        error: String? = null,
+        incrementAttempt: Boolean = false,
+    ) {
+        dao.setSyncState(uuid, state, error, incrementAttempt)
+    }
+
+    suspend fun resumeBlockedSyncs() = dao.resumeBlockedSyncs()
+
+    /** Called only after the API confirms submission or an idempotent replay. */
+    suspend fun markSynced(uuid: String, serverStatus: String) {
+        val media = dao.completeSync(uuid, serverStatus)
+        withContext(Dispatchers.IO) {
+            media.forEach { item ->
+                val file = fileOf(item)
+                if (file.exists() && !file.delete()) Log.w(TAG, "Could not delete the synced photo for media ${item.uuid}")
+            }
+        }
+    }
+
     /** The photo file on this phone. The database stores only its path inside filesDir. */
     fun fileOf(media: DraftMedia): File = File(filesDir, media.localPath)
 
@@ -63,13 +87,22 @@ class DraftRepository(private val dao: DraftDao, private val filesDir: File) {
      * updatedAt. Returns the saved Draft, or null if it was deleted in the meantime.
      */
     suspend fun update(observation: DraftObservation): DraftObservation? {
-        val stamped = observation.copy(updatedAt = Instant.now())
+        val resumableState = when (observation.syncState) {
+            SyncState.AUTH_REQUIRED, SyncState.CONSENT_REQUIRED, SyncState.FAILED -> SyncState.LOCAL_DRAFT
+            else -> observation.syncState
+        }
+        val stamped = observation.copy(
+            updatedAt = Instant.now(),
+            syncState = resumableState,
+            syncError = null,
+        )
         return if (dao.upsertIfExists(stamped)) stamped else null
     }
 
     /** Deletes the Draft and its photo files. */
     suspend fun delete(uuid: String) {
         val draft = dao.getDraft(uuid) ?: return
+        check(draft.observation.syncState != SyncState.SYNCING) { "A draft cannot be deleted while it is syncing." }
         // Rows first: if the app dies in between, a spare file is better than a Draft with no photo.
         dao.deleteObservation(uuid)
         withContext(Dispatchers.IO) {

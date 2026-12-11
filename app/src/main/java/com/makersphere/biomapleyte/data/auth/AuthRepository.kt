@@ -34,6 +34,11 @@ sealed interface TokenResult {
     data class NetworkError(val failure: NetworkFailure) : TokenResult
 }
 
+interface ApiAuthorizer {
+    fun hasSession(): Boolean
+    suspend fun <T> authorized(call: suspend (accessToken: String) -> ApiResult<T>): ApiResult<T>
+}
+
 /**
  * The one place that owns the signed-in session (A1). Everything else asks it for a token.
  *
@@ -51,7 +56,7 @@ class AuthRepository(
     private val client: SupabaseAuthClient,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
-) {
+) : ApiAuthorizer {
     private val mutex = Mutex()
 
     // The decrypted session, once read. Only touched while holding [mutex].
@@ -64,6 +69,8 @@ class AuthRepository(
 
     /** True when the session ended on its own (not by "Sign out"), so the app can say "sign in again". */
     val sessionEnded: StateFlow<Boolean> = _sessionEnded.asStateFlow()
+
+    override fun hasSession(): Boolean = _state.value == AuthState.SignedIn
 
     /** Exchanges Google's ID token for a Supabase session and keeps it. The ID token itself is not kept. */
     suspend fun signInWithIdToken(idToken: String, rawNonce: String): SignInResult =
@@ -93,7 +100,7 @@ class AuthRepository(
      * Runs one API call with the access token (acceptance A1-5). On 401 it refreshes once and
      * retries once; a second 401 ends the session. Signed out → a synthetic 401 AUTH_REQUIRED.
      */
-    suspend fun <T> authorized(call: suspend (accessToken: String) -> ApiResult<T>): ApiResult<T> {
+    override suspend fun <T> authorized(call: suspend (accessToken: String) -> ApiResult<T>): ApiResult<T> {
         val token = when (val first = accessToken()) {
             is TokenResult.Token -> first.value
             TokenResult.SignedOut -> return SIGNED_OUT

@@ -13,6 +13,9 @@ import com.makersphere.biomapleyte.SentinelApplication
 import com.makersphere.biomapleyte.data.local.DraftMedia
 import com.makersphere.biomapleyte.data.local.DraftRepository
 import com.makersphere.biomapleyte.data.local.DraftWithMedia
+import com.makersphere.biomapleyte.data.observations.ObservationRepository
+import com.makersphere.biomapleyte.data.remote.ApiResult
+import com.makersphere.biomapleyte.data.remote.ContributorObservation
 import com.makersphere.biomapleyte.ui.images.decodeSampledPhoto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +59,17 @@ sealed interface FieldLogUiState {
 sealed interface FieldLogMessage {
     /** "Draft not deleted. Try again." Carries the uuid so "Retry" deletes the same Draft. */
     data class DeleteFailed(val uuid: String) : FieldLogMessage
+    data class WithdrawalFailed(val uuid: String) : FieldLogMessage
+    data object Withdrawn : FieldLogMessage
 }
+
+data class RemoteObservationsUiState(
+    val observations: List<ContributorObservation> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val hasMore: Boolean = false,
+    val signedIn: Boolean = false,
+)
 
 /**
  * Gives the Field Log its Drafts, deletes them, and loads their thumbnails.
@@ -68,6 +81,7 @@ sealed interface FieldLogMessage {
 class FieldLogViewModel(
     private val repository: DraftRepository,
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+    private val observationRepository: ObservationRepository? = null,
 ) : ViewModel(scope) {
 
     // Raising this number reads the Drafts again after a failure.
@@ -94,6 +108,81 @@ class FieldLogViewModel(
 
     private val _message = MutableStateFlow<FieldLogMessage?>(null)
     val message: StateFlow<FieldLogMessage?> = _message.asStateFlow()
+
+    private val _remoteState = MutableStateFlow(RemoteObservationsUiState())
+    val remoteState: StateFlow<RemoteObservationsUiState> = _remoteState.asStateFlow()
+    private var remoteOffset = 0
+
+    fun refreshObservations() {
+        remoteOffset = 0
+        _remoteState.value = RemoteObservationsUiState(
+            isLoading = true,
+            signedIn = observationRepository?.hasSession() == true,
+        )
+        loadObservations(offset = 0, append = false)
+    }
+
+    fun loadMoreObservations() {
+        val state = _remoteState.value
+        if (state.isLoading || !state.hasMore || !state.signedIn) return
+        loadObservations(offset = remoteOffset, append = true)
+    }
+
+    private fun loadObservations(offset: Int, append: Boolean) {
+        val service = observationRepository ?: return
+        if (!service.hasSession()) {
+            _remoteState.value = RemoteObservationsUiState()
+            return
+        }
+        viewModelScope.launch {
+            _remoteState.update { it.copy(isLoading = true, error = null, signedIn = true) }
+            val result = service.listMyObservations(offset = offset)
+            when (result) {
+                is ApiResult.Success -> {
+                    val previous = if (append) _remoteState.value.observations else emptyList()
+                    val merged = (previous + result.data).distinctBy { it.id }
+                    remoteOffset = merged.size
+                    _remoteState.value = RemoteObservationsUiState(
+                        observations = merged,
+                        hasMore = result.data.size == ObservationRepository.PAGE_SIZE,
+                        signedIn = true,
+                    )
+                }
+                is ApiResult.Failure -> _remoteState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = if (result.httpStatus == 401) {
+                            "Sign in again to view your submitted observations."
+                        } else {
+                            "Couldn't load your submitted observations. Try again."
+                        },
+                    )
+                }
+                is ApiResult.NetworkError, is ApiResult.Malformed -> _remoteState.update {
+                    it.copy(isLoading = false, error = "Couldn't load your submitted observations. Try again.")
+                }
+            }
+        }
+    }
+
+    fun withdraw(observationId: String) {
+        val service = observationRepository ?: return
+        viewModelScope.launch {
+            when (val result = service.withdrawMyObservation(observationId)) {
+                is ApiResult.Success -> {
+                    _remoteState.update { state ->
+                        state.copy(
+                            observations = state.observations.map { observation ->
+                                if (observation.id == observationId) observation.copy(status = result.data.status) else observation
+                            },
+                        )
+                    }
+                    _message.value = FieldLogMessage.Withdrawn
+                }
+                else -> _message.value = FieldLogMessage.WithdrawalFailed(observationId)
+            }
+        }
+    }
 
     /** "Try again" after Failed. */
     fun retry() {
@@ -140,7 +229,7 @@ class FieldLogViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as SentinelApplication
-                FieldLogViewModel(app.draftRepository)
+                FieldLogViewModel(app.draftRepository, observationRepository = app.observationRepository)
             }
         }
     }
