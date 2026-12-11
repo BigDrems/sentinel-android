@@ -149,7 +149,7 @@ fun signInProblemText(problem: SignInProblem): Pair<String, String> = when (prob
     SignInProblem.GoogleFailed ->
         "Couldn't sign in with Google" to "Google didn't complete the sign-in. Please try again."
     SignInProblem.Offline ->
-        "No connection" to "This phone isn't connected to the internet. Turn on Wi-Fi or mobile data, then try again."
+        "No connection" to "Check your internet connection (Wi-Fi or mobile data), then tap Try again."
     SignInProblem.SignInUnreachable ->
         "Couldn't reach the sign-in service" to "The sign-in service didn't answer in time. Your internet may be slow. Wait a few seconds, then try again."
     SignInProblem.SignInRejected ->
