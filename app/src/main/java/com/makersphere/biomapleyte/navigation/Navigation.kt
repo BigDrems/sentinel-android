@@ -30,6 +30,7 @@ sealed interface Route : Serializable {
      * [justSaved]: the camera saved it a moment ago, so the editor confirms "Draft saved on this phone".
      */
     data class DraftEditor(val draftUuid: String, val justSaved: Boolean = false) : Route
+    data class ObservationEditor(val observationId: String) : Route
     data object Leaderboard : Route
 
     /** The Privacy Notice text inside the app (data/legal/PrivacyNoticeV1), from Profile or Consent. */

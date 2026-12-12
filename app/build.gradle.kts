@@ -250,6 +250,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.play.services.location)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)

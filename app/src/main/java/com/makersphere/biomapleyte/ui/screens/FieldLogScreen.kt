@@ -54,7 +54,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.makersphere.biomapleyte.data.local.DraftMedia
 import com.makersphere.biomapleyte.data.local.DraftWithMedia
+import com.makersphere.biomapleyte.data.local.SyncState
 import com.makersphere.biomapleyte.data.local.canSubmit
+import com.makersphere.biomapleyte.data.remote.ContributorObservation
 import com.makersphere.biomapleyte.ui.components.Bantay
 import com.makersphere.biomapleyte.ui.components.ChunkyButton
 import com.makersphere.biomapleyte.ui.components.ChunkyCard
@@ -82,6 +84,7 @@ import kotlinx.coroutines.launch
 fun FieldLogScreen(
     onCapture: () -> Unit,
     onOpenDraft: (uuid: String) -> Unit,
+    onOpenObservation: (uuid: String) -> Unit = {},
     draftSaved: Boolean = false,
     onDraftSavedShown: () -> Unit = {},
     viewModel: FieldLogViewModel = viewModel(factory = FieldLogViewModel.Factory),
@@ -89,14 +92,30 @@ fun FieldLogScreen(
     // Listens to the Drafts only while this screen is visible, and redraws when they change.
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val remoteState by viewModel.remoteState.collectAsStateWithLifecycle()
+    var syncingDraftIds by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(Unit) { viewModel.refreshObservations() }
+    LaunchedEffect(state) {
+        val drafts = (state as? FieldLogUiState.Loaded)?.drafts.orEmpty()
+        val draftIds = drafts.mapTo(mutableSetOf()) { it.observation.uuid }
+        if (syncingDraftIds.any { it !in draftIds }) viewModel.refreshObservations()
+        syncingDraftIds = drafts
+            .filter { it.observation.syncState == SyncState.SYNCING }
+            .mapTo(mutableSetOf()) { it.observation.uuid }
+    }
 
     FieldLogContent(
         state = state,
         message = message,
+        remoteState = remoteState,
         onCapture = onCapture,
         onOpenDraft = onOpenDraft,
+        onOpenObservation = onOpenObservation,
+        onWithdraw = viewModel::withdraw,
         onDelete = viewModel::delete,
         onRetry = viewModel::retry,
+        onRetryRemote = viewModel::refreshObservations,
+        onLoadMoreObservations = viewModel::loadMoreObservations,
         onMessageShown = viewModel::onMessageShown,
         cachedThumbnail = viewModel::cachedThumbnail,
         loadThumbnail = viewModel::thumbnail,
@@ -123,21 +142,38 @@ internal fun FieldLogContent(
     onMessageShown: () -> Unit,
     cachedThumbnail: (DraftMedia) -> ImageBitmap?,
     loadThumbnail: suspend (DraftMedia) -> ImageBitmap?,
+    remoteState: RemoteObservationsUiState = RemoteObservationsUiState(),
+    onOpenObservation: (uuid: String) -> Unit = {},
+    onWithdraw: (uuid: String) -> Unit = {},
+    onRetryRemote: () -> Unit = {},
+    onLoadMoreObservations: () -> Unit = {},
     draftSaved: Boolean = false,
     onDraftSavedShown: () -> Unit = {},
 ) {
     // The uuid of the Draft waiting for "Delete?" to be answered. Saveable = survives rotation.
     var pendingDelete by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingWithdrawal by rememberSaveable { mutableStateOf<String?>(null) }
 
     // A failed delete: say so, and offer to try the same Draft again. Screen readers read snackbars.
     val snackbar = remember { SnackbarHostState() }
     val retryDelete by rememberUpdatedState(onDelete)
     val messageShown by rememberUpdatedState(onMessageShown)
     LaunchedEffect(message) {
-        val failed = message as? FieldLogMessage.DeleteFailed ?: return@LaunchedEffect
-        val result = snackbar.showSnackbar(DELETE_FAILED_TEXT, actionLabel = "Retry")
+        val current = message ?: return@LaunchedEffect
+        val result = when (current) {
+            is FieldLogMessage.DeleteFailed -> snackbar.showSnackbar(DELETE_FAILED_TEXT, actionLabel = "Retry")
+            is FieldLogMessage.WithdrawalFailed ->
+                snackbar.showSnackbar("Observation not withdrawn. Try again.", actionLabel = "Retry")
+            FieldLogMessage.Withdrawn -> snackbar.showSnackbar("Observation withdrawn.")
+        }
         messageShown()
-        if (result == SnackbarResult.ActionPerformed) retryDelete(failed.uuid)
+        if (result == SnackbarResult.ActionPerformed) {
+            when (current) {
+                is FieldLogMessage.DeleteFailed -> retryDelete(current.uuid)
+                is FieldLogMessage.WithdrawalFailed -> onWithdraw(current.uuid)
+                FieldLogMessage.Withdrawn -> Unit
+            }
+        }
     }
 
     // "Draft saved" after the editor closed itself. Marked as shown first, so it is said once even
@@ -166,7 +202,7 @@ internal fun FieldLogContent(
                     onRetry = onRetry,
                 )
                 is FieldLogUiState.Loaded ->
-                    if (state.drafts.isEmpty()) {
+                    if (state.drafts.isEmpty() && remoteState.observations.isEmpty() && !remoteState.isLoading && remoteState.error == null) {
                         EmptyDrafts(onCapture)
                     } else {
                         LazyColumn(
@@ -174,6 +210,11 @@ internal fun FieldLogContent(
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            if (state.drafts.isNotEmpty()) {
+                                item {
+                                    Text("Saved on this phone", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(vertical = 4.dp))
+                                }
+                            }
                             // The key tells Compose which row is which Draft, so a delete
                             // removes the right row instead of redrawing them all.
                             items(state.drafts, key = { it.observation.uuid }) { draft ->
@@ -185,6 +226,40 @@ internal fun FieldLogContent(
                                     onDelete = { pendingDelete = draft.observation.uuid },
                                     modifier = Modifier.animateItem(),
                                 )
+                            }
+                            if (remoteState.signedIn || remoteState.observations.isNotEmpty()) {
+                                item {
+                                    Text(
+                                        "Submitted observations",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                                    )
+                                }
+                                items(remoteState.observations, key = { "remote-${it.id}" }) { observation ->
+                                    ContributorObservationRow(
+                                        observation = observation,
+                                        onEdit = { onOpenObservation(observation.id) },
+                                        onWithdraw = { pendingWithdrawal = observation.id },
+                                    )
+                                }
+                                if (remoteState.isLoading && remoteState.observations.isEmpty()) {
+                                    item { Text("Loading submitted observations…", color = Muted, modifier = Modifier.padding(12.dp)) }
+                                }
+                                remoteState.error?.let { error ->
+                                    item {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(error, color = Muted, modifier = Modifier.weight(1f))
+                                            TextButton(onClick = onRetryRemote) { Text("Try again") }
+                                        }
+                                    }
+                                }
+                                if (remoteState.hasMore) {
+                                    item {
+                                        TextButton(onClick = onLoadMoreObservations, enabled = !remoteState.isLoading) {
+                                            Text(if (remoteState.isLoading) "Loading…" else "Load more")
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -203,6 +278,50 @@ internal fun FieldLogContent(
             },
             onDismiss = { pendingDelete = null },
         )
+    }
+
+    pendingWithdrawal?.let { uuid ->
+        AlertDialog(
+            onDismissRequest = { pendingWithdrawal = null },
+            title = { Text("Withdraw this observation?") },
+            text = { Text("It will no longer be reviewed. You can withdraw only before a Reviewer claims it.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onWithdraw(uuid)
+                    pendingWithdrawal = null
+                }) { Text("Withdraw", color = DangerText, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingWithdrawal = null }) { Text("Cancel", color = Ink) }
+            },
+            containerColor = CardWhite,
+            titleContentColor = Ink,
+            textContentColor = Muted,
+        )
+    }
+}
+
+@Composable
+private fun ContributorObservationRow(
+    observation: ContributorObservation,
+    onEdit: () -> Unit,
+    onWithdraw: () -> Unit,
+) {
+    val title = observation.taxon?.commonName ?: observation.claimedName ?: observation.wildlifeCategory.replaceFirstChar { it.uppercase() }
+    val canEdit = observation.status == "needs_changes"
+    val canWithdraw = !observation.isClaimed && observation.status in setOf("pending", "needs_changes")
+    ChunkyCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(observation.status.replace('_', ' ').replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = Muted)
+            observation.reviewReason?.let { Text("Reviewer: $it", style = MaterialTheme.typography.bodySmall, color = Muted) }
+            if (canEdit || canWithdraw) {
+                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                    if (canWithdraw) TextButton(onClick = onWithdraw) { Text("Withdraw", color = DangerText) }
+                    if (canEdit) TextButton(onClick = onEdit) { Text("Edit requested changes", color = Brown) }
+                }
+            }
+        }
     }
 }
 
@@ -257,7 +376,11 @@ internal fun observedAtText(context: Context, observedAt: Instant): String = Dat
 @Composable
 private fun StatusLabel(draft: DraftWithMedia) {
     val text = statusText(draft)
-    if (canSubmit(draft)) Tag(text, background = Brown, color = Paper) else Tag(text)
+    if (draft.observation.syncState == SyncState.LOCAL_DRAFT && canSubmit(draft)) {
+        Tag(text, background = Brown, color = Paper)
+    } else {
+        Tag(text)
+    }
 }
 
 @Composable

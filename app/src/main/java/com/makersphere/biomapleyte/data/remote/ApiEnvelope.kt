@@ -1,6 +1,7 @@
 package com.makersphere.biomapleyte.data.remote
 
 import org.json.JSONException
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -39,6 +40,8 @@ object OpCodes {
     const val SERVICE_UNAVAILABLE = "SERVICE_UNAVAILABLE"
     const val DATABASE_UNAVAILABLE = "DATABASE_UNAVAILABLE"
     const val VALIDATION_ERROR = "VALIDATION_ERROR"
+    const val CONSENT_REQUIRED = "CONSENT_REQUIRED"
+    const val MEDIA_NOT_READY = "MEDIA_NOT_READY"
 }
 
 /**
@@ -59,6 +62,26 @@ fun <T> parseEnvelope(status: Int, body: String, parseData: (JSONObject) -> T): 
     if (status !in 200..299) return ApiResult.Failure(status, opCode, message)
 
     val data = json?.optJSONObject("data") ?: return ApiResult.Malformed(status)
+    return try {
+        ApiResult.Success(parseData(data), opCode.orEmpty())
+    } catch (_: JSONException) {
+        ApiResult.Malformed(status)
+    }
+}
+
+/** Reads an API envelope whose `data` value is an array. */
+fun <T> parseArrayEnvelope(status: Int, body: String, parseData: (JSONArray) -> T): ApiResult<T> {
+    val json = try {
+        JSONObject(body)
+    } catch (_: JSONException) {
+        null
+    }
+    val feedback = json?.optJSONObject("feedback")
+    val opCode = feedback?.stringOrNull("opCode")
+    val message = feedback?.stringOrNull("message")
+    if (status !in 200..299) return ApiResult.Failure(status, opCode, message)
+
+    val data = json?.optJSONArray("data") ?: return ApiResult.Malformed(status)
     return try {
         ApiResult.Success(parseData(data), opCode.orEmpty())
     } catch (_: JSONException) {

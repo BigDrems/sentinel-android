@@ -3,6 +3,7 @@ package com.makersphere.biomapleyte.ui.screens
 import com.makersphere.biomapleyte.data.local.DraftObservation
 import com.makersphere.biomapleyte.data.local.DraftWithMedia
 import com.makersphere.biomapleyte.data.local.MissingField
+import com.makersphere.biomapleyte.data.local.SyncState
 import com.makersphere.biomapleyte.data.local.canSubmit
 import com.makersphere.biomapleyte.data.local.missingForSubmit
 import kotlin.math.roundToInt
@@ -37,6 +38,15 @@ fun draftCountText(count: Int): String = when (count) {
 
 /** "Ready to submit", or what is missing: "Needs: category, location". */
 fun statusText(draft: DraftWithMedia): String {
+    when (draft.observation.syncState) {
+        SyncState.PENDING -> return "Waiting to sync"
+        SyncState.SYNCING -> return "Syncing…"
+        SyncState.SYNCED -> return "Synced"
+        SyncState.AUTH_REQUIRED -> return "Sign in to sync"
+        SyncState.CONSENT_REQUIRED -> return "Consent required"
+        SyncState.FAILED -> return "Sync failed. Edit to retry"
+        SyncState.LOCAL_DRAFT -> Unit
+    }
     if (canSubmit(draft)) return "Ready to submit"
     return missingForSubmit(draft).joinToString(prefix = "Needs: ") { field ->
         when (field) {

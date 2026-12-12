@@ -49,9 +49,51 @@ class FakeDraftDao : DraftDao {
         return rows.value.find { it.observation.uuid == uuid }
     }
 
+    override suspend fun syncCandidates(): List<DraftWithMedia> =
+        rows.value.filter { it.observation.syncState in setOf(SyncState.LOCAL_DRAFT, SyncState.PENDING, SyncState.SYNCING) }
+
+    override suspend fun setSyncState(uuid: String, state: SyncState, error: String?, incrementAttempt: Boolean): Int =
+        updateObservation(uuid) {
+            copy(
+                syncState = state,
+                syncError = error,
+                syncAttempts = syncAttempts + if (incrementAttempt) 1 else 0,
+            )
+        }
+
+    override suspend fun resumeBlockedSyncs() {
+        rows.value = rows.value.map { draft ->
+            if (draft.observation.syncState in setOf(SyncState.AUTH_REQUIRED, SyncState.CONSENT_REQUIRED, SyncState.SYNCING)) {
+                draft.copy(observation = draft.observation.copy(syncState = SyncState.PENDING, syncError = null))
+            } else draft
+        }
+    }
+
+    override suspend fun setSyncedState(uuid: String, serverStatus: String): Int =
+        updateObservation(uuid) {
+            copy(syncState = SyncState.SYNCED, serverStatus = serverStatus, syncError = null)
+        }
+
+    override suspend fun deleteMediaForObservation(uuid: String) {
+        rows.value = rows.value.map { draft ->
+            if (draft.observation.uuid == uuid) draft.copy(media = emptyList()) else draft
+        }
+    }
+
     override suspend fun deleteObservation(uuid: String) {
         if (failDeletes) throw diskError()
         rows.value = rows.value.filterNot { it.observation.uuid == uuid }
+    }
+
+    private fun updateObservation(uuid: String, update: DraftObservation.() -> DraftObservation): Int {
+        var updated = 0
+        rows.value = rows.value.map { draft ->
+            if (draft.observation.uuid == uuid) {
+                updated++
+                draft.copy(observation = draft.observation.update())
+            } else draft
+        }
+        return updated
     }
 
     /** Adds a Draft with no category, no location and one 1 kB photo. */

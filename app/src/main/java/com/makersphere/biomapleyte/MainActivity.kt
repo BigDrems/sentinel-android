@@ -43,6 +43,7 @@ import com.makersphere.biomapleyte.ui.screens.FieldLogScreen
 import com.makersphere.biomapleyte.ui.screens.GuideScreen
 import com.makersphere.biomapleyte.ui.screens.LeaderboardScreen
 import com.makersphere.biomapleyte.ui.screens.MapScreen
+import com.makersphere.biomapleyte.ui.screens.NeedsChangesScreen
 import com.makersphere.biomapleyte.ui.screens.PrivacyNoticeScreen
 import com.makersphere.biomapleyte.ui.screens.ProfileScreen
 import com.makersphere.biomapleyte.ui.screens.SignInScreen
@@ -219,6 +220,7 @@ fun SentinelApp(startAtHome: Boolean = false, onLocalStartChosen: () -> Unit = {
                 Route.FieldLog -> FieldLogScreen(
                     onCapture = { nav.go(Route.Capture) },
                     onOpenDraft = { uuid -> nav.go(Route.DraftEditor(uuid)) },
+                    onOpenObservation = { uuid -> nav.go(Route.ObservationEditor(uuid)) },
                     draftSaved = draftSavedNotice,
                     onDraftSavedShown = { draftSavedNotice = false },
                 )
@@ -231,6 +233,11 @@ fun SentinelApp(startAtHome: Boolean = false, onLocalStartChosen: () -> Unit = {
                         draftSavedNotice = true
                         nav.back()
                     },
+                )
+                is Route.ObservationEditor -> NeedsChangesScreen(
+                    observationId = current.observationId,
+                    onBack = { nav.back() },
+                    onSaved = { nav.back() },
                 )
                 Route.PrivacyNotice -> PrivacyNoticeScreen(onBack = { nav.back() })
                 // Unreachable while community is off: the Navigator never opens it.

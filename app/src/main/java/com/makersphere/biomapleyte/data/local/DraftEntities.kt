@@ -15,8 +15,8 @@ import java.time.Instant
 /** Same values as the server's wildlife_category, which are lowercase ("bird"). */
 enum class WildlifeCategory { Bird, Mammal, Reptile, Amphibian, Insect, Other }
 
-/** Where a Draft is on its way to the server. More states come with syncing. */
-enum class SyncState { LOCAL_DRAFT }
+/** Durable progress for a local Draft and the reason automatic sync may be paused. */
+enum class SyncState { LOCAL_DRAFT, PENDING, SYNCING, SYNCED, AUTH_REQUIRED, CONSENT_REQUIRED, FAILED }
 
 /** One sighting that so far exists only on this phone. */
 @Entity(tableName = "observation")
@@ -34,6 +34,9 @@ data class DraftObservation(
     @ColumnInfo(name = "location_accuracy_m") val locationAccuracyM: Float? = null,
     @ColumnInfo(name = "is_sensitive") val isSensitive: Boolean = false,
     @ColumnInfo(name = "sync_state") val syncState: SyncState = SyncState.LOCAL_DRAFT,
+    @ColumnInfo(name = "server_status") val serverStatus: String? = null,
+    @ColumnInfo(name = "sync_error") val syncError: String? = null,
+    @ColumnInfo(name = "sync_attempts") val syncAttempts: Int = 0,
     @ColumnInfo(name = "created_at") val createdAt: Instant,
     @ColumnInfo(name = "updated_at") val updatedAt: Instant,
 ) {
